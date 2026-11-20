@@ -12,11 +12,12 @@ import type { TradeFile } from '@/types/database';
 import { useTransportPlan, useUpsertPlan, useUpdatePlate, useDeletePlate } from '@/hooks/useTransportPlan';
 import { useUpdateOrderInfo, tradeFileKeys } from '@/hooks/useTradeFiles';
 import { useSettings, useBankAccounts } from '@/hooks/useSettings';
-import { refreshExportDocs } from '@/services/esenkimExportService';
+import { refreshExportDocs, setExportDocsDate } from '@/services/esenkimExportService';
 import { transportService, type TransportPlate } from '@/services/transportService';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { checkContainerNo, formatContainerNo, normalizeContainerNo, summarizeEquipment } from '@/lib/esenkim/containerNo';
-import { fN } from '@/lib/formatters';
+import { fN, fDate } from '@/lib/formatters';
+import { parseNumber } from '@/lib/esenkim/parseNumber';
 import { PRIMARY_ACTION } from '@/lib/colors';
 import { cn } from '@/lib/utils';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -26,11 +27,10 @@ import { toast } from 'sonner';
 const CONTAINER_TYPES = ["20' DV", "40' DV", "40' HC", "45' HC"];
 const DEFAULT_TYPE = "40' HC";
 
+/** "25.175", "25,175", "25175,5", "25,175.5" hepsi doğru okunur */
 const num = (v: string): number | null => {
-  const t = v.trim();
-  if (t === '') return null;
-  const n = Number(t.replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  const n = parseNumber(v);
+  return n != null && n >= 0 ? n : null;
 };
 
 /** Blur'da kaydeden hücre */
@@ -96,6 +96,24 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
     ...(file.packing_lists ?? []),
   ];
   const draftDocs = exportDocs.filter(d => d.doc_status !== 'approved');
+  const draftInv = (file.invoices ?? []).find(i => i.invoice_type === 'commercial' && i.doc_status !== 'approved');
+  const draftPl = (file.packing_lists ?? []).find(p => p.doc_status !== 'approved');
+  const docDate = draftInv?.invoice_date ?? draftPl?.pl_date ?? null;
+  const [savingDate, setSavingDate] = useState(false);
+
+  async function changeDocDate(date: string) {
+    if (!date || date === docDate) return;
+    setSavingDate(true);
+    try {
+      const done = await setExportDocsDate(file, date);
+      await qc.invalidateQueries({ queryKey: tradeFileKeys.all });
+      toast.success(`Belge tarihi ${fDate(date)}: ${done.join(' · ')}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSavingDate(false);
+    }
+  }
 
   async function refreshDocs() {
     setRefreshing(true);
@@ -128,6 +146,34 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
   }), { packages: 0, net: 0, tare: 0, gross: 0 });
 
   const equipmentSuggestion = summarizeEquipment(rows.map(r => r.container_type));
+
+  // Taslak PL / CI konteyner listesinin gerisinde mi? (kap, brüt, net miktar)
+  const stale = rows.length > 0 && (
+    (draftPl && (Math.round(Number(draftPl.total_reels) || 0) !== tot.packages || Math.abs((Number(draftPl.total_gross_kg) || 0) - tot.gross) > 1)) ||
+    (draftInv && Math.abs((Number(draftInv.quantity_admt) || 0) - tot.net / 1000) > 0.0005)
+  );
+
+  function removeRow(r: TransportPlate) {
+    deletePlate.mutate(r.id, {
+      onSuccess: () => toast(`${r.plate_no} silindi`, {
+        duration: 8000,
+        action: { label: 'Geri al', onClick: () => restoreRow(r) },
+      }),
+    });
+  }
+  async function restoreRow(r: TransportPlate) {
+    if (!plan) return;
+    try {
+      await transportService.addPlates(plan.id, [{
+        plate_no: r.plate_no, seal_no: r.seal_no ?? null, container_type: r.container_type ?? null, truck_plate: r.truck_plate ?? null,
+        reels: Number(r.reels) || 0, net_weight_kg: r.net_weight_kg ?? null, tare_kg: r.tare_kg ?? null,
+        gross_weight_kg: Number(r.gross_weight_kg) || undefined, admt: Number(r.admt) || 0,
+      }], r.sort_order ?? 0);
+      await qc.invalidateQueries({ queryKey: ['transport_plan', file.id] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 
   /** Net değişince ambalaj listesi uyumu için admt (= net MT) ve brüt de güncellenir */
   function patch(r: TransportPlate, values: Partial<TransportPlate>) {
@@ -167,7 +213,8 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
         admt: Math.round((net / 1000) * 1000) / 1000,
       }], start);
       await qc.invalidateQueries({ queryKey: ['transport_plan', file.id] });
-      setDraft({ ...empty, type: draft.type });
+      // Tip ve kap sayısı çoğu zaman tüm konteynerlerde aynı: sonraki satıra taşınır
+      setDraft({ ...empty, type: draft.type, packages: draft.packages });
       firstInputRef.current?.focus();
     } catch (e) {
       toast.error((e as Error).message);
@@ -195,9 +242,13 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
               disabled={refreshing}
               onClick={refreshDocs}
               title="Taslak Commercial Invoice / Packing List'i bu karttaki güncel bilgilerle yeniler (onaylı belgelere dokunmaz)"
-              className="h-8 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-[12px] font-semibold text-gray-700 transition-colors disabled:opacity-50"
+              className={cn(
+                'h-8 px-3 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5',
+                stale ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100' : 'bg-gray-100 hover:bg-gray-200 text-gray-700',
+              )}
             >
-              {refreshing ? 'Güncelleniyor…' : 'Belgeleri Güncelle'}
+              {stale && !refreshing && <HugeiconsIcon icon={Alert02Icon} size={13} />}
+              {refreshing ? 'Güncelleniyor…' : stale ? 'Belgeler eski — Güncelle' : 'Belgeleri Güncelle'}
             </button>
           )}
           <button
@@ -249,6 +300,25 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
         <OrderInfoRow file={file} field="partial_shipment" writable={writable} />
         <OrderInfoRow file={file} field="place_of_payment" writable={writable} />
         <OrderInfoRow file={file} field="buyer_commercial_id" writable={writable} />
+        {exportDocs.length > 0 && (
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-dashed border-[#ECECEC] min-h-[40px]">
+            <span className="text-[12px] text-gray-500 shrink-0" title="Commercial Invoice ve Packing List aynı tarihi taşır">Belge Tarihi (CI + PL)</span>
+            {writable && draftDocs.length > 0 ? (
+              <input
+                type="date"
+                value={docDate ?? ''}
+                disabled={savingDate}
+                onChange={e => changeDocDate(e.target.value)}
+                aria-label="Belge tarihi"
+                className="text-right text-[13px] font-bold text-gray-900 rounded-md px-1.5 py-0.5 -mr-1.5 bg-transparent outline-none cursor-pointer hover:bg-gray-100 disabled:opacity-50"
+              />
+            ) : (
+              <span className="text-[13px] font-bold text-gray-900">
+                {docDate ? fDate(docDate) : fDate((file.invoices ?? []).find(i => i.invoice_type === 'commercial')?.invoice_date ?? '')}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Konteyner tablosu */}
@@ -319,7 +389,7 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
                   </td>
                   <td className="px-1 text-center">
                     {writable && (
-                      <button type="button" onClick={() => deletePlate.mutate(r.id)} className="text-gray-300 hover:text-red-500 transition-colors" title="Satırı sil">
+                      <button type="button" onClick={() => removeRow(r)} aria-label={`${r.plate_no} satırını sil`} className="text-gray-300 hover:text-red-500 transition-colors" title="Satırı sil (geri alınabilir)">
                         <HugeiconsIcon icon={Cancel01Icon} size={12} />
                       </button>
                     )}

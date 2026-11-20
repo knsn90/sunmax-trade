@@ -15,8 +15,9 @@ import { useExchangeRates } from '@/hooks/useExchangeRate';
 import { useBankAccounts } from '@/hooks/useSettings';
 import { createDraftReceipt } from '@/services/esenkimReceiptService';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
-import { buildPaymentPlan, matchReceipt, suggestedReceipt, type PlanStage } from '@/lib/esenkim/paymentPlan';
+import { stageFromDescription, buildPaymentPlan, matchReceipt, suggestedReceipt, type PlanStage } from '@/lib/esenkim/paymentPlan';
 import { fCurrency, fDate, today } from '@/lib/formatters';
+import { parseAmount } from '@/lib/esenkim/parseNumber';
 import { PRIMARY_ACTION } from '@/lib/colors';
 import { cn } from '@/lib/utils';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -30,15 +31,6 @@ const STATUS_META: Record<PlanStage['status'], { dot: string; text: string; labe
   partial: { dot: 'bg-amber-400', text: 'text-amber-700', label: 'Kısmi' },
   open:    { dot: 'bg-blue-400',  text: 'text-blue-700',  label: 'Bekleniyor' },
   waiting: { dot: 'bg-gray-300',  text: 'text-gray-400',  label: 'Fatura bekleniyor' },
-};
-
-const parseAmount = (v: string): number => {
-  const t = v.trim().replace(/\s/g, '');
-  if (!t) return 0;
-  // "20.220,20" (TR) veya "20,220.20" (EN) veya "20220.2"
-  const norm = /,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-  const n = Number(norm);
-  return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
 export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable: boolean }) {
@@ -67,7 +59,7 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
     advanceRate: rate,
     proformaTotal,
     invoiceTotal,
-    receipts: receiptTxns.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no })),
+    receipts: receiptTxns.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no, stage: stageFromDescription(t.description) })),
   }), [invoice?.currency, ccy, rate, proformaTotal, invoiceTotal, receiptTxns]);
   const planCcy = plan.currency as CurrencyCode;
 
@@ -205,6 +197,12 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
         {rate === 0 && (
           <p className="mt-2 text-[11px] text-gray-400">Peşinat oranı girilmemiş — tüm bedel tek aşama (fatura) olarak izlenir.</p>
         )}
+        {plan.advanceMissing && (
+          <div className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-700">
+            <HugeiconsIcon icon={Alert02Icon} size={12} className="mt-0.5 shrink-0" />
+            Bakiye tahsil edilmiş ama peşinat kaydı yok — müşteri peşinatı ödenmiş sayarak göndermiş. "Tahsilat Ekle" ile peşinatı girin (tutar hazır gelir).
+          </div>
+        )}
         {plan.foreign.length > 0 && (
           <div className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-700">
             <HugeiconsIcon icon={Alert02Icon} size={12} className="mt-0.5 shrink-0" />
@@ -257,10 +255,16 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
             </label>
             <label className="space-y-1">
               <span className="text-[11px] font-medium text-gray-500">Banka hesabı</span>
-              <select value={form.bankId} onChange={e => setForm(f => ({ ...f, bankId: e.target.value }))} className={input}>
-                <option value="">—</option>
-                {banks.map(b => <option key={b.id} value={b.id}>{b.bank_name} · {b.currency}</option>)}
-              </select>
+              {ccyBanks.length > 0 ? (
+                <select value={form.bankId} onChange={e => setForm(f => ({ ...f, bankId: e.target.value }))} className={input}>
+                  {ccyBanks.length > 1 && <option value="">—</option>}
+                  {ccyBanks.map(b => <option key={b.id} value={b.id}>{b.bank_name} · {b.currency}</option>)}
+                </select>
+              ) : (
+                <div className="h-8 flex items-center text-[11px] text-amber-700" title="Ayarlar → Banka Hesapları">
+                  {planCcy} hesabı yok — Ayarlar'dan ekleyin
+                </div>
+              )}
             </label>
             <label className="space-y-1">
               <span className="text-[11px] font-medium text-gray-500">Banka masrafı (bize kesilen)</span>

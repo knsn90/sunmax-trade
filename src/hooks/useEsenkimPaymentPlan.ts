@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { TradeFile, Transaction } from '@/types/database';
 import { useTransactions } from './useTransactions';
-import { buildPaymentPlan } from '@/lib/esenkim/paymentPlan';
+import { stageFromDescription, buildPaymentPlan } from '@/lib/esenkim/paymentPlan';
 
 /** Esenkim ödeme planı (PaymentPlanCard ile aynı kaynaklar): proforma, ticari fatura, tahsilatlar. */
 export function useEsenkimPaymentPlan(file: TradeFile) {
@@ -22,7 +22,7 @@ export function useEsenkimPaymentPlan(file: TradeFile) {
     advanceRate: rate,
     proformaTotal,
     invoiceTotal,
-    receipts: receipts.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no })),
+    receipts: receipts.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no, stage: stageFromDescription(t.description) })),
   }), [invoice?.currency, ccy, rate, proformaTotal, invoiceTotal, receipts]);
 
   return { plan, rate, proforma, invoice, receipts };

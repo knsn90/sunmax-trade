@@ -23,9 +23,9 @@ import { dropboxService } from '@/services/dropboxService';
 import { tradeFileAttachmentsService } from '@/services/tradeFileAttachmentsService';
 import { applyDiff, saveExtraction } from '@/services/docIntakeService';
 import { createDraftReceipt } from '@/services/esenkimReceiptService';
-import { generateExportDocs, refreshExportDocs } from '@/services/esenkimExportService';
+import { generateExportDocs, refreshExportDocs, setExportDocsDate } from '@/services/esenkimExportService';
 import { fetchRates } from '@/hooks/useExchangeRate';
-import { buildPaymentPlan, matchReceipt } from '@/lib/esenkim/paymentPlan';
+import { buildPaymentPlan, matchReceipt, stageFromDescription } from '@/lib/esenkim/paymentPlan';
 import { buildDiff, expectedDocs, DOC_KINDS, type DocExtraction, type DocKind } from '@/lib/esenkim/docIntake';
 import { normalizeContainerNo, formatContainerNo, checkContainerNo } from '@/lib/esenkim/containerNo';
 import { customerSchema, newTradeFileSchema, saleConversionSchema } from '@/types/forms';
@@ -94,7 +94,7 @@ async function planFor(file: TradeFile) {
     advanceRate: Number(file.advance_rate) || 0,
     proformaTotal: Number(proforma?.total) || (Number(file.selling_price) || 0) * (Number(file.tonnage_mt) || 0),
     invoiceTotal: invoice ? Number(invoice.total) || 0 : null,
-    receipts: receipts.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no })),
+    receipts: receipts.map(t => ({ id: t.id, date: t.transaction_date, amount: Number(t.amount) || 0, currency: t.currency, reference: t.reference_no, stage: stageFromDescription(t.description) })),
   });
   return { plan, proforma, invoice, receipts };
 }
@@ -261,6 +261,12 @@ const actions: Record<string, (a: A) => Promise<unknown>> = {
     const f = await resolveFile(a);
     const [settings, banks, pl] = await Promise.all([settingsService.getSettings(), settingsService.getBankAccounts(), plates(f.id)]);
     return refreshExportDocs({ file: f, settings, banks, plates: pl, rates: undefined });
+  },
+  /** Taslak CI + PL tarihini birlikte değiştirir: {fileId, date:"YYYY-MM-DD"} */
+  async 'set-doc-date'(a) {
+    const f = await resolveFile(a);
+    const date = String(a.date ?? '');
+    return { date, updated: await setExportDocsDate(f, date) };
   },
   async 'create-coa'(a) {
     const f = await resolveFile(a);

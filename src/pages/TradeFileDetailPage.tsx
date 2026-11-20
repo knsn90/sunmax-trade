@@ -1018,7 +1018,8 @@ export function TradeFileDetailPage() {
   // Araç listesi kartı (Belgeler'in üstünde): tek yükleme veya parti dosyası; partili ana dosyada araçlar partilere ait
   const vehicleListCard = !isPartial && ['sale', 'delivery', 'completed'].includes(file.status)
     ? (isExport
-        ? <div className="space-y-5"><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /><PaymentPlanCard file={file} writable={writable} /><DocumentIntakeCard file={file} writable={writable} /></div>
+        // İş akışı sırası: belge gelir → konteyner/sevkiyat dolar → sertifika → ödeme
+        ? <div className="space-y-5"><DocumentIntakeCard file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} /><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /><PaymentPlanCard file={file} writable={writable} /></div>
         : <VehicleListCard file={file} writable={writable} />)
     : null;
   const financialSummary = showFinancials ? (

@@ -92,6 +92,34 @@ async function replacePlItems(plId: string, meta: ExportMeta) {
   }
 }
 
+/**
+ * Yeni CI / PL için varsayılan belge tarihi. Satış geriye dönük işleniyorsa (bugün ETD / gemiye yüklemeden
+ * sonraysa) belge o tarihte kesilmiş sayılır; aksi halde bugün. Kullanıcı Konteyner kartındaki
+ * "Belge Tarihi" satırından iki belgeyi birlikte değiştirebilir.
+ */
+export function defaultDocDate(file: Pick<TradeFile, 'etd' | 'shipped_on_board_date'>): string {
+  const t = today();
+  const ship = [file.etd, file.shipped_on_board_date].filter((d): d is string => !!d).map(d => d.slice(0, 10)).sort()[0];
+  return ship && ship < t ? ship : t;
+}
+
+/** Taslak CI + PL tarihini birlikte değiştirir (onaylılara dokunmaz). Güncellenen belge numaralarını döner. */
+export async function setExportDocsDate(file: TradeFile, date: string): Promise<string[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Geçersiz tarih');
+  const done: string[] = [];
+  for (const inv of (file.invoices ?? []).filter(i => i.invoice_type === 'commercial' && i.doc_status !== 'approved')) {
+    const { error } = await supabase.from('invoices').update({ invoice_date: date }).eq('id', inv.id);
+    if (error) throw new Error(error.message);
+    done.push(inv.invoice_no);
+  }
+  for (const pl of (file.packing_lists ?? []).filter(p => p.doc_status !== 'approved')) {
+    const { error } = await supabase.from('packing_lists').update({ pl_date: date }).eq('id', pl.id);
+    if (error) throw new Error(error.message);
+    done.push(pl.packing_list_no);
+  }
+  return done;
+}
+
 export async function generateExportDocs(input: ExportDocsInput): Promise<ExportDocsResult> {
   const { file, settings, rates } = input;
   const res: ExportDocsResult = { created: [], updated: [], skipped: [], problems: [] };
@@ -109,6 +137,7 @@ export async function generateExportDocs(input: ExportDocsInput): Promise<Export
   const t = totals(meta, file);
   const base = esenkimDocBase(file);
   const proformaNo = (file.proforma_ref ?? '').trim();
+  const docDate = defaultDocDate(file);
 
   // ── Packing List ──
   const hasPL = (file.packing_lists ?? []).length > 0;
@@ -120,7 +149,7 @@ export async function generateExportDocs(input: ExportDocsInput): Promise<Export
         packing_list_no: plNo,
         trade_file_id: file.id,
         customer_id: file.customer_id,
-        pl_date: today(),
+        pl_date: docDate,
         transport_mode: file.transport_mode ?? 'sea',
         invoice_no: proformaNo || null,   // Esenkim PL'de "Proforma Invoice No." olarak basılır
         description: meta.goods_description || null,
@@ -147,7 +176,7 @@ export async function generateExportDocs(input: ExportDocsInput): Promise<Export
       const rate = ccy === 'USD' ? 1 : (rates?.[ccy] ?? 0);
       if (!(rate > 0)) throw new Error(`${ccy} kuru alınamadı (internet / kur servisi)`);
       const data: InvoiceFormData = {
-        invoice_date: today(),
+        invoice_date: docDate,
         currency: ccy,
         usd_exchange_rate: Number(rate.toFixed(4)),
         incoterms: (file.incoterms ?? settings?.default_incoterms ?? '') as InvoiceFormData['incoterms'],

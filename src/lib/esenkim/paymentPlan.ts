@@ -14,6 +14,16 @@ export interface PlanReceipt {
   amount: number;
   currency: string;
   reference?: string | null;
+  /** Tahsilatın kaydedildiği aşama (açıklamadan: "Peşinat tahsilatı…" / "Bakiye tahsilatı…"). Yoksa tarih sırasıyla dağıtılır. */
+  stage?: 'advance' | 'balance' | null;
+}
+
+/** Tahsilat açıklamasından aşama (esenkimReceiptService'in yazdığı açıklamalar) */
+export function stageFromDescription(desc: string | null | undefined): 'advance' | 'balance' | null {
+  const d = (desc ?? '').trim().toLocaleLowerCase('tr-TR');
+  if (d.startsWith('peşinat')) return 'advance';
+  if (d.startsWith('bakiye')) return 'balance';
+  return null;
 }
 
 export interface PaymentPlanInput {
@@ -50,6 +60,8 @@ export interface PaymentPlan {
   allocations: ReceiptAllocation[];
   /** Plan para biriminden farklı tahsilatlar (hesaba katılmaz) */
   foreign: PlanReceipt[];
+  /** Bakiye tahsil edilmiş ama peşinat kaydı eksik (müşteri peşinatı ödenmiş sayarak bakiyeyi göndermiş) */
+  advanceMissing: boolean;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -68,19 +80,28 @@ export function buildPaymentPlan(i: PaymentPlanInput): PaymentPlan {
 
   const advanceDue = i.advanceRate > 0 ? r2(i.proformaTotal * i.advanceRate / 100) : 0;
 
-  // Tahsilatlar tarih sırasıyla önce peşinata, sonra bakiyeye dağıtılır
+  // Dağıtım: önce "peşinat" etiketliler peşinata, sonra etiketsizler tarih sırasıyla (önce peşinat),
+  // "bakiye" etiketliler doğrudan bakiyeye. Böylece peşinat kaydı yokken gelen bakiye dekontu peşinatı kapatmış görünmez.
   let advLeft = advanceDue;
-  const allocations: ReceiptAllocation[] = sorted.map(rc => {
-    const toAdv = Math.min(advLeft, rc.amount);
+  const allocations: ReceiptAllocation[] = sorted.map(rc => ({ receipt: rc, advance: 0, balance: 0, extra: 0 }));
+  const fill = (a: ReceiptAllocation) => {
+    const toAdv = Math.min(advLeft, a.receipt.amount);
     advLeft = r2(advLeft - toAdv);
-    return { receipt: rc, advance: r2(toAdv), balance: r2(rc.amount - toAdv), extra: 0 };
-  });
+    a.advance = r2(toAdv);
+    a.balance = r2(a.receipt.amount - toAdv);
+  };
+  allocations.filter(a => a.receipt.stage === 'advance').forEach(fill);
+  allocations.filter(a => !a.receipt.stage).forEach(fill);
+  allocations.filter(a => a.receipt.stage === 'balance').forEach(a => { a.balance = r2(a.receipt.amount); });
   const advCollected = allocations.reduce((s, a) => s + a.advance, 0);
   const restCollected = allocations.reduce((s, a) => s + a.balance, 0);
+  const hasTaggedBalance = allocations.some(a => a.receipt.stage === 'balance');
+  const advanceMissing = advanceDue > 0 && hasTaggedBalance && advCollected < advanceDue - TOL;
 
   let balance: PlanStage | null = null;
   if (i.invoiceTotal != null) {
-    const balanceDue = Math.max(i.invoiceTotal - advCollected, 0);
+    // Bakiye dekontu varsa müşteri tam peşinatı düşerek ödemiştir: bakiye = fatura − beklenen peşinat
+    const balanceDue = Math.max(i.invoiceTotal - (advanceMissing ? advanceDue : advCollected), 0);
     balance = stage('balance', balanceDue, Math.min(restCollected, balanceDue));
     // Fatura tutarını aşan kısım "fazla"
     let over = r2(restCollected - balanceDue);
@@ -105,6 +126,7 @@ export function buildPaymentPlan(i: PaymentPlanInput): PaymentPlan {
     remaining: r2(Math.max(contractTotal - collected, 0)),
     allocations,
     foreign,
+    advanceMissing,
   };
 }
 
@@ -113,7 +135,7 @@ export function matchReceipt(plan: PaymentPlan, amount: number): { stage: 'advan
   const candidates = [plan.advance, plan.balance].filter((s): s is PlanStage => !!s && s.status !== 'waiting' && s.open > TOL);
   if (!candidates.length) return { stage: null, exact: false, diff: 0 };
   // Peşinat sistemde henüz yokken gelen bakiye: fatura − tam peşinat tutarı bakiye için tam eşleşmedir
-  if (plan.advance && plan.balance && plan.balance.status !== 'waiting' && plan.advance.status !== 'paid') {
+  if (plan.advance && plan.balance && plan.balance.status !== 'waiting' && plan.balance.open > TOL && plan.advance.status !== 'paid') {
     const balanceAfterFullAdvance = r2(plan.contractTotal - plan.advance.due);
     if (Math.abs(balanceAfterFullAdvance - amount) <= TOL) return { stage: 'balance', exact: true, diff: 0 };
   }

@@ -37,7 +37,7 @@ interface Job { key: string; name: string; status: JobStatus; error?: string }
 
 const JOB_LABEL: Record<JobStatus, string> = { upload: 'Yükleniyor…', read: 'AI okuyor…', done: 'Okundu', error: 'Hata' };
 
-export function DocumentIntakeCard({ file, writable }: { file: TradeFile; writable: boolean }) {
+export function DocumentIntakeCard({ file, writable, onLinkFolder }: { file: TradeFile; writable: boolean; onLinkFolder?: () => void }) {
   const qc = useQueryClient();
   const { data: attachments = [] } = useTradeFileAttachments(file.id);
   const { data: tplan } = useTransportPlan(file.id);
@@ -82,7 +82,7 @@ export function DocumentIntakeCard({ file, writable }: { file: TradeFile; writab
 
   function handleFiles(list: FileList | null) {
     if (!list?.length) return;
-    if (!file.dropbox_folder_path) { toast.error('Önce dosyaya Dropbox klasörü bağlayın (Ekler bölümü)'); return; }
+    if (!file.dropbox_folder_path) { toast.error('Önce dosyaya Dropbox klasörü bağlayın'); onLinkFolder?.(); return; }
     const arr = Array.from(list);
     const newJobs = arr.map((f, i) => ({ key: `${Date.now()}-${i}`, name: f.name, status: 'upload' as JobStatus }));
     setJobs(js => [...newJobs, ...js].slice(0, 12));
@@ -146,8 +146,14 @@ export function DocumentIntakeCard({ file, writable }: { file: TradeFile; writab
         <div className="px-6 pt-4">
           {!file.dropbox_folder_path ? (
             <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800">
-              <HugeiconsIcon icon={Alert02Icon} size={14} />
-              Belge yüklemek için önce Ekler bölümünden bu dosyaya Dropbox klasörü bağlayın.
+              <HugeiconsIcon icon={Alert02Icon} size={14} className="shrink-0" />
+              <span className="flex-1">Belgeler bu satışın Dropbox klasörüne kaydedilir — önce klasörü bağlayın.</span>
+              {onLinkFolder && (
+                <button type="button" onClick={onLinkFolder}
+                  className="h-7 px-3 rounded-lg bg-white text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 shrink-0">
+                  Klasör bağla
+                </button>
+              )}
             </div>
           ) : (
             <div
@@ -221,24 +227,30 @@ export function DocumentIntakeCard({ file, writable }: { file: TradeFile; writab
             {intake.map(a => (
               <IntakeRow key={a.id} a={a} writable={writable} active={a.id === reviewId}
                 onReview={() => setReviewId(a.id)}
-                onReread={() => { setRereadId(a.id); rereadRef.current?.click(); }}
+                onReread={() => { setRereadId(a.id); toast.info(`"${a.name}" dosyasını bilgisayarınızdan seçin — yalnız AI okuması yenilenir, Dropbox'a tekrar yüklenmez.`); rereadRef.current?.click(); }}
                 onKind={async k => { await setDocKind(a.id, k); await invalidate(); }} />
             ))}
           </div>
         </div>
       )}
       {writable && others.length > 0 && (
-        <div className="px-6 pt-3 text-[11px] text-gray-400">
-          Ekler bölümündeki {others.length} dosyanın türü işaretlenmemiş —
-          <select className="ml-1 bg-transparent text-gray-600 font-semibold outline-none" value=""
-            onChange={async e => { const [id, k] = e.target.value.split('|'); if (id && k) { await setDocKind(id, k as DocKind); await invalidate(); } }}>
-            <option value="">türünü işaretle…</option>
+        <div className="px-6 pt-3">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+            Türü işaretlenmemiş ekler · eksik belge listesine sayılması için türünü seçin
+          </div>
+          <div className="divide-y divide-gray-50 rounded-xl ring-1 ring-gray-100 overflow-hidden">
             {others.map(o => (
-              <optgroup key={o.id} label={o.name}>
-                {DOC_KINDS.map(k => <option key={k} value={`${o.id}|${k}`}>{DOC_KIND_LABEL[k]}</option>)}
-              </optgroup>
+              <div key={o.id} className="flex items-center gap-3 px-3.5 py-2">
+                <span className="flex-1 min-w-0 truncate text-[12px] text-gray-700">{o.name}</span>
+                <select value="" aria-label={`${o.name} belge türü`}
+                  onChange={async e => { if (e.target.value) { await setDocKind(o.id, e.target.value as DocKind); await invalidate(); } }}
+                  className="h-7 rounded-lg bg-gray-50 px-2 text-[11px] font-semibold text-gray-500 outline-none ring-1 ring-gray-100">
+                  <option value="">Tür seç…</option>
+                  {DOC_KINDS.map(k => <option key={k} value={k}>{DOC_KIND_LABEL[k]}</option>)}
+                </select>
+              </div>
             ))}
-          </select>
+          </div>
         </div>
       )}
       <input ref={rereadRef} type="file" accept="application/pdf,image/*" className="hidden"
@@ -361,7 +373,7 @@ function ReviewPanel({ att, file, plates, writable, onClose, onApplied, receiptC
           </div>
           <div className="text-[11px] text-gray-500 truncate">{x.summary}{x.confidence < 0.6 ? ' · düşük güven, kontrol edin' : ''}</div>
         </div>
-        <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700"><HugeiconsIcon icon={Cancel01Icon} size={14} /></button>
+        <button type="button" onClick={onClose} aria-label="İncelemeyi kapat" className="text-gray-400 hover:text-gray-700"><HugeiconsIcon icon={Cancel01Icon} size={14} /></button>
       </div>
 
       {notes.length > 0 && (
@@ -379,6 +391,12 @@ function ReviewPanel({ att, file, plates, writable, onClose, onApplied, receiptC
         <ReceiptReview x={x} file={file} writable={writable} ctx={receiptCtx} attName={att.name} />
       ) : rows.length > 0 ? (
         <>
+          {rows.some(r => r.conflict) && (
+            <div className="mx-4 mt-3 flex items-center gap-1.5 text-[11px] text-amber-700">
+              <span className="inline-block w-3 h-3 rounded-sm bg-amber-100" />
+              Sistemde dolu ve belgeden farklı — işaretli değil; işaretlerseniz belgedeki değer üzerine yazılır.
+            </div>
+          )}
           <table className="w-full mt-2">
             <thead>
               <tr className="border-b border-gray-100">
@@ -392,7 +410,7 @@ function ReviewPanel({ att, file, plates, writable, onClose, onApplied, receiptC
               {rows.map(r => (
                 <tr key={r.id} className={cn('border-b border-gray-50', r.conflict && 'bg-amber-50/40')}>
                   <td className="pl-4 py-2">
-                    <input type="checkbox" disabled={!writable} checked={!!sel[r.id]} onChange={e => setSel(s => ({ ...s, [r.id]: e.target.checked }))} />
+                    <input type="checkbox" aria-label={`${r.label} uygula`} disabled={!writable} checked={!!sel[r.id]} onChange={e => setSel(s => ({ ...s, [r.id]: e.target.checked }))} />
                   </td>
                   <td className="px-2 py-2 text-[12px] text-gray-500">{r.label}</td>
                   <td className="px-2 py-2 text-[12px] text-gray-400">{fmtVal(r.target, r.current) || '—'}</td>

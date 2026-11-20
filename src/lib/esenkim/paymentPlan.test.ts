@@ -68,4 +68,29 @@ describe('paymentPlan — Algharib', () => {
     expect(matchReceipt(p, 20220.2)).toEqual({ stage: 'balance', exact: true, diff: 0 });
     expect(matchReceipt(p, 8580)).toMatchObject({ stage: 'advance', exact: true });
   });
+
+  it('Algharib: etiketli bakiye dekontu peşinatı kapatmış göstermez', () => {
+    const p = buildPaymentPlan({ currency: 'EUR', advanceRate: 30, proformaTotal: 28600, invoiceTotal: 28800.2, receipts: [
+      { id: 'b', date: '2026-10-06', amount: 20220.2, currency: 'EUR', stage: 'balance' },
+    ] });
+    expect(p.advanceMissing).toBe(true);
+    expect(p.advance).toMatchObject({ due: 8580, collected: 0, status: 'open' });
+    expect(p.balance).toMatchObject({ due: 20220.2, collected: 20220.2, status: 'paid' });
+    expect(p.remaining).toBe(8580);
+    expect(p.allocations[0]).toMatchObject({ advance: 0, balance: 20220.2 });
+    // Sonradan gelen peşinat peşinata eşleşir, bakiyeye tekrar değil
+    expect(matchReceipt(p, 8580)).toMatchObject({ stage: 'advance', exact: true });
+    expect(matchReceipt(p, 20220.2).stage).toBe('advance');
+  });
+
+  it('Algharib: peşinat da girilince iki aşama kapanır', () => {
+    const p = buildPaymentPlan({ currency: 'EUR', advanceRate: 30, proformaTotal: 28600, invoiceTotal: 28800.2, receipts: [
+      { id: 'b', date: '2026-10-06', amount: 20220.2, currency: 'EUR', stage: 'balance' },
+      { id: 'a', date: '2026-08-10', amount: 8580, currency: 'EUR', stage: 'advance' },
+    ] });
+    expect(p.advanceMissing).toBe(false);
+    expect(p.advance?.status).toBe('paid');
+    expect(p.balance?.status).toBe('paid');
+    expect(p.remaining).toBe(0);
+  });
 });

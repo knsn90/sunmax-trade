@@ -46,7 +46,9 @@ CI / PL / kalite sertifikası, ekler (Dropbox), taslak tahsilat. Sonunda özet +
    Kaynak: packing list / SWB / kantar; çekici plakası yükleme fotoğrafından. `check` ≠ `ok` ise (ISO 6346 kontrol
    hanesi) raporla.
 6. **Taslak belgeler:** `generate-docs {fileId}` (eksik CI + PL'yi oluşturur; mevcutsa dokunmaz). Konteyner
-   değiştiyse `refresh-docs {fileId}` (yalnız taslakları yeniler).
+   değiştiyse `refresh-docs {fileId}` (yalnız taslakları yeniler). Belge tarihi varsayılan olarak ETD / gemiye
+   yükleme (geçmişteyse) ya da bugündür; orijinal CI/PL elinizdeyse tarihini `set-doc-date {fileId, date:"YYYY-MM-DD"}`
+   ile ikisine birlikte yazın.
 7. **Kalite sertifikası:** sertifika yoksa `create-coa {fileId, batch_no, manufacturing_date, actuals:{"<parametre adı>":"<değer>"}}`.
    Değerler üretici analizinden (supplier_coa) gelir; yoksa actuals verme. `unmatched_actuals` boş değilse raporla.
 8. **Ekleri yükle:** her gelen belge için `attach {fileId, path:"<tam yol>", extracted:{…}}`.
