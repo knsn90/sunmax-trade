@@ -35,6 +35,7 @@ import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
 import { ContainerListCard } from '@/components/esenkim/ContainerListCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
+import { generateExportDocs } from '@/services/esenkimExportService';
 import { generateMissingDocuments, documentGenerationState } from '@/lib/generateDocuments';
 import { useCustomers } from '@/hooks/useEntities';
 import { useExchangeRates } from '@/hooks/useExchangeRate';
@@ -901,9 +902,12 @@ export function TradeFileDetailPage() {
         .filter(p => p.plate_status !== 'cancelled')
         .slice()
         .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-      const r = await generateMissingDocuments({
-        file, settings, customers: customersAll, rates: exchangeRates?.rates, plates,
-      });
+      // Esenkim (export_container): kendi Commercial Invoice / Packing List şablonu; SUNPLUS akışı değişmez
+      const r = isExport
+        ? await generateExportDocs({ file, settings, banks: bankAccounts ?? [], plates, rates: exchangeRates?.rates })
+        : await generateMissingDocuments({
+            file, settings, customers: customersAll, rates: exchangeRates?.rates, plates,
+          });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['proformas'] }),
         queryClient.invalidateQueries({ queryKey: ['invoices'] }),

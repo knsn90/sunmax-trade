@@ -51,6 +51,15 @@ export const ORDER_FIELD_DEFS: Record<OrderInfoField, FieldDef> = {
   final_delivery:        { label: 'Son Teslim Yeri',   type: 'text' },
   equipment:             { label: 'Ekipman',           type: 'text', hint: "örn. 2 x 40' HC — konteyner kartından otomatik önerilir" },
   carrier_name:          { label: 'Taşıyıcı Hat',      type: 'text', hint: 'örn. Emkay Line' },
+  goods_description:     { label: 'Mal Tanımı (EN)',   type: 'text', hint: 'Faturada kalem açıklaması — örn. AMMONIUM CHLORIDE 99.5% - POWDER' },
+  packing_description:   { label: 'Ambalaj (EN)',      type: 'text', hint: 'örn. 25 kg bags packed in 1 MT jumbo bags (big bags)' },
+  country_of_origin:     { label: 'Menşe Ülke',        type: 'text', hint: 'Boşsa üründen, o da yoksa Turkey' },
+  insurance_terms:       { label: 'Sigorta',           type: 'text', hint: 'Boşsa CIF/CIP için "Included – arranged by Seller"' },
+  partial_shipment:      { label: 'Kısmi Sevkiyat',    type: 'select', options: [
+    { value: 'allowed', label: 'İzin var (allowed)' }, { value: 'not', label: 'İzin yok (not allowed)' },
+  ] },
+  place_of_payment:      { label: 'Ödeme Yeri',        type: 'text', hint: 'Boşsa Istanbul, Turkey' },
+  buyer_commercial_id:   { label: 'Alıcı Ticari ID',   type: 'text' },
   transport_mode:    {
     label: 'Yükleme Türü', type: 'select', hint: 'Plaka / vagon no ve belgelerdeki araç etiketi buna göre değişir',
     options: [

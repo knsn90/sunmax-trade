@@ -64,6 +64,7 @@ export interface CompanySettings extends Timestamps {
   payment_terms: string;
   file_prefix: string;
   logo_url: string;
+  website?: string | null;
   /** Belge/ekran profili — 'standard' (SUNPLUS) | 'export_container' (Esenkim konteyner ihracatı) */
   doc_profile?: DocProfile;
 }
@@ -86,6 +87,8 @@ export interface BankAccount extends Timestamps {
   opening_balance_date: string | null;
   account_type: string;
   is_default: boolean;
+  bank_address?: string | null;
+  branch_address?: string | null;
 }
 
 // ─── Master Data ────────────────────────────────────────────────────────────
@@ -105,6 +108,8 @@ export interface Customer extends Timestamps {
   notes: string;
   is_active: boolean;
   created_by: string | null;
+  /** Consignee "Attn:" satırı (opsiyonel) */
+  contact_person?: string | null;
   /** Alt firma ilişkisi — dolu ise bu müşteri bir alt firmadır */
   parent_customer_id: string | null;
   logo_url: string | null;
@@ -262,6 +267,14 @@ export interface TradeFile extends Timestamps {
   final_delivery?: string | null;
   equipment?: string | null;
   carrier_name?: string | null;
+  // İhracat belge bilgileri (export_container profili)
+  goods_description?: string | null;
+  packing_description?: string | null;
+  country_of_origin?: string | null;
+  insurance_terms?: string | null;
+  partial_shipment?: 'allowed' | 'not' | null;
+  place_of_payment?: string | null;
+  buyer_commercial_id?: string | null;
   // Delivery phase
   delivered_admt: number | null;
   gross_weight_kg: number | null;
@@ -406,6 +419,8 @@ export interface Invoice extends Timestamps {
   bill_to: string | null;
   ship_to: string | null;
   qty_unit: string;
+  /** export_container profili belge anlık kopyası — NULL ise standart şablon */
+  export_meta?: import('@/lib/esenkim/exportMeta').ExportMeta | null;
   // Joined
   trade_file?: TradeFile;
   customer?: Customer;
@@ -443,6 +458,8 @@ export interface PackingList extends Timestamps {
   unit_label: string;
   /** Miktar birimi: ADMT | MT */
   qty_unit: string;
+  /** export_container profili belge anlık kopyası — NULL ise standart şablon */
+  export_meta?: import('@/lib/esenkim/exportMeta').ExportMeta | null;
   // Joined
   trade_file?: TradeFile;
   customer?: Customer;

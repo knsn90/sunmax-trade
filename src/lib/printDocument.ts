@@ -1,4 +1,5 @@
 import type { CompanySettings, BankAccount, TradeFile, PackingList, Invoice, Proforma, Transaction } from '@/types/database';
+import { isEsenkimExportDoc, buildEsenkimInvoiceHtml, buildEsenkimPackingListHtml } from '@/lib/print/esenkimExport';
 import { fDate, fDateDMY, fN } from './formatters';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -585,13 +586,14 @@ function _buildInvoiceBody(inv: Invoice, settings: CompanySettings, bank: BankAc
 }
 
 export function generateInvoiceHtml(inv: Invoice, settings: CompanySettings, bank: BankAccount | null, isDraft = false): string {
+  if (isEsenkimExportDoc(inv, settings)) return buildEsenkimInvoiceHtml(inv, settings, isDraft); // Esenkim ihracat şablonu
   return _buildInvoiceBody(inv, settings, bank, isDraft);
 }
 
 export function printInvoice(inv: Invoice, settings: CompanySettings, bank: BankAccount | null, isDraft = false) {
   const win = window.open('', '_blank', 'width=1010,height=860');
   if (!win) return;
-  win.document.write(_buildInvoiceBody(inv, settings, bank, isDraft));
+  win.document.write(isEsenkimExportDoc(inv, settings) ? buildEsenkimInvoiceHtml(inv, settings, isDraft) : _buildInvoiceBody(inv, settings, bank, isDraft));
   win.document.close();
 }
 
@@ -756,13 +758,14 @@ function _buildPackingListBody(pl: PackingList, settings: CompanySettings, isDra
 }
 
 export function generatePackingListHtml(pl: PackingList, settings: CompanySettings, isDraft = false): string {
+  if (isEsenkimExportDoc(pl, settings)) return buildEsenkimPackingListHtml(pl, settings, isDraft); // Esenkim ihracat şablonu
   return _buildPackingListBody(pl, settings, isDraft);
 }
 
 export function printPackingList(pl: PackingList, settings: CompanySettings, isDraft = false) {
   const win = window.open('', '_blank', 'width=1010,height=860');
   if (!win) return;
-  win.document.write(_buildPackingListBody(pl, settings, isDraft));
+  win.document.write(isEsenkimExportDoc(pl, settings) ? buildEsenkimPackingListHtml(pl, settings, isDraft) : _buildPackingListBody(pl, settings, isDraft));
   win.document.close();
 }
 

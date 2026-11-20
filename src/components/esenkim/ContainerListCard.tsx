@@ -10,7 +10,9 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TradeFile } from '@/types/database';
 import { useTransportPlan, useUpsertPlan, useUpdatePlate, useDeletePlate } from '@/hooks/useTransportPlan';
-import { useUpdateOrderInfo } from '@/hooks/useTradeFiles';
+import { useUpdateOrderInfo, tradeFileKeys } from '@/hooks/useTradeFiles';
+import { useSettings, useBankAccounts } from '@/hooks/useSettings';
+import { refreshExportDocs } from '@/services/esenkimExportService';
 import { transportService, type TransportPlate } from '@/services/transportService';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { checkContainerNo, formatContainerNo, normalizeContainerNo, summarizeEquipment } from '@/lib/esenkim/containerNo';
@@ -84,6 +86,33 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
   const empty = { container: '', seal: '', type: DEFAULT_TYPE, truck: '', packages: '', net: '', tare: '' };
   const [draft, setDraft] = useState(empty);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const { data: settings } = useSettings();
+  const { data: banks } = useBankAccounts();
+
+  // Esenkim ihracat belgeleri (export_meta taşıyan) — taslaklar karttan yenilenebilir
+  const exportDocs = [
+    ...(file.invoices ?? []).filter(i => i.invoice_type === 'commercial'),
+    ...(file.packing_lists ?? []),
+  ];
+  const draftDocs = exportDocs.filter(d => d.doc_status !== 'approved');
+
+  async function refreshDocs() {
+    setRefreshing(true);
+    try {
+      const r = await refreshExportDocs({ file, settings, banks: banks ?? [], plates: plan?.transport_plates ?? [], rates: undefined });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: tradeFileKeys.all }),
+        qc.invalidateQueries({ queryKey: ['invoices'] }),
+        qc.invalidateQueries({ queryKey: ['packing-lists'] }),
+      ]);
+      if (r.updated.length) toast.success(`Güncellendi: ${r.updated.join(' · ')}`);
+      r.problems.forEach(p => toast.error(p, { duration: 10000 }));
+      if (!r.updated.length && !r.problems.length) toast.info(r.skipped.join(' · ') || 'Güncellenecek taslak yok');
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const firstInputRef = useRef<HTMLInputElement>(null);
 
   const rows: TransportPlate[] = (plan?.transport_plates ?? [])
@@ -159,6 +188,18 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
           {rows.length > 0 && <span className="text-[11px] text-gray-300">· {rows.length} konteyner</span>}
         </div>
         {writable && (
+          <div className="flex items-center gap-1.5">
+          {draftDocs.length > 0 && (
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={refreshDocs}
+              title="Taslak Commercial Invoice / Packing List'i bu karttaki güncel bilgilerle yeniler (onaylı belgelere dokunmaz)"
+              className="h-8 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-[12px] font-semibold text-gray-700 transition-colors disabled:opacity-50"
+            >
+              {refreshing ? 'Güncelleniyor…' : 'Belgeleri Güncelle'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { firstInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstInputRef.current?.focus(); }}
@@ -167,6 +208,7 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
           >
             <HugeiconsIcon icon={Add01Icon} size={13} /> Konteyner Ekle
           </button>
+          </div>
         )}
       </div>
 
@@ -193,6 +235,20 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
             </button>
           )}
         </div>
+      </div>
+
+      {/* Belge bilgileri — Commercial Invoice / Packing List'e otomatik gelir */}
+      <div className="px-6 pt-1">
+        <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 pt-2">Belge Bilgileri</div>
+      </div>
+      <div className="px-6 pb-1 grid grid-cols-1 md:grid-cols-2 md:gap-x-8">
+        <OrderInfoRow file={file} field="goods_description" writable={writable} />
+        <OrderInfoRow file={file} field="packing_description" writable={writable} />
+        <OrderInfoRow file={file} field="country_of_origin" writable={writable} />
+        <OrderInfoRow file={file} field="insurance_terms" writable={writable} />
+        <OrderInfoRow file={file} field="partial_shipment" writable={writable} />
+        <OrderInfoRow file={file} field="place_of_payment" writable={writable} />
+        <OrderInfoRow file={file} field="buyer_commercial_id" writable={writable} />
       </div>
 
       {/* Konteyner tablosu */}

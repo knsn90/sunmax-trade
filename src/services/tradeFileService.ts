@@ -30,6 +30,9 @@ export const ORDER_INFO_FIELDS = [
   // Konteyner / deniz sevkiyatı (yalnız export_container profilinde gösterilir)
   'booking_no', 'voyage_no', 'etd', 'shipped_on_board_date', 'transshipment',
   'final_delivery', 'equipment', 'carrier_name',
+  // İhracat belge bilgileri (export_container profili)
+  'goods_description', 'packing_description', 'country_of_origin', 'insurance_terms',
+  'partial_shipment', 'place_of_payment', 'buyer_commercial_id',
 ] as const;
 export type OrderInfoField = (typeof ORDER_INFO_FIELDS)[number];
 /** Partilerin boş alanlarına yayılabilen metin alanları (tarih/sayı parti bazlıdır, yayılmaz). */
@@ -73,6 +76,7 @@ const FILE_DETAIL_SELECT = `
   port_of_loading, port_of_discharge, proforma_ref, register_no, septi_ref,
   insurance_tr, insurance_ir, eta, vessel_name, revised_eta, delay_notes, currency,
   booking_no, voyage_no, etd, shipped_on_board_date, transshipment, final_delivery, equipment, carrier_name,
+  goods_description, packing_description, country_of_origin, insurance_terms, partial_shipment, place_of_payment, buyer_commercial_id,
   purchase_currency, sale_currency, freight_cost, freight_currency, parent_file_id,
   batch_no, customer_id, product_id, created_by, created_at,
   updated_at, deleted_at, cancel_reason, supplier_id,
