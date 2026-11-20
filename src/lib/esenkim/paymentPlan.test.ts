@@ -62,4 +62,10 @@ describe('paymentPlan — Algharib', () => {
     expect(p.advance).toBeNull();
     expect(p.balance).toMatchObject({ due: 1000, status: 'open' });
   });
+
+  it('peşinat kaydı yokken gelen bakiye dekontu (Algharib) bakiyeye tam eşleşir', () => {
+    const p = buildPaymentPlan({ currency: 'EUR', advanceRate: 30, proformaTotal: 28600, invoiceTotal: 28800.2, receipts: [] });
+    expect(matchReceipt(p, 20220.2)).toEqual({ stage: 'balance', exact: true, diff: 0 });
+    expect(matchReceipt(p, 8580)).toMatchObject({ stage: 'advance', exact: true });
+  });
 });

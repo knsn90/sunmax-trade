@@ -112,6 +112,11 @@ export function buildPaymentPlan(i: PaymentPlanInput): PaymentPlan {
 export function matchReceipt(plan: PaymentPlan, amount: number): { stage: 'advance' | 'balance' | null; exact: boolean; diff: number } {
   const candidates = [plan.advance, plan.balance].filter((s): s is PlanStage => !!s && s.status !== 'waiting' && s.open > TOL);
   if (!candidates.length) return { stage: null, exact: false, diff: 0 };
+  // Peşinat sistemde henüz yokken gelen bakiye: fatura − tam peşinat tutarı bakiye için tam eşleşmedir
+  if (plan.advance && plan.balance && plan.balance.status !== 'waiting' && plan.advance.status !== 'paid') {
+    const balanceAfterFullAdvance = r2(plan.contractTotal - plan.advance.due);
+    if (Math.abs(balanceAfterFullAdvance - amount) <= TOL) return { stage: 'balance', exact: true, diff: 0 };
+  }
   const best = candidates.reduce((a, b) => (Math.abs(b.open - amount) < Math.abs(a.open - amount) ? b : a));
   const first = candidates[0];
   // Tam eşleşme yoksa sıradaki açık aşamaya yazılır

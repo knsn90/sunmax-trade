@@ -336,6 +336,16 @@ const actions: Record<string, (a: A) => Promise<unknown>> = {
     const { plan } = await planFor(f);
     return plan;
   },
+  /** Claude Code'un oluşturduğu taslak tahsilatın açıklamasını düzelt (başka kayıtlara dokunmaz). */
+  async 'set-receipt-description'(a) {
+    const id = String(req(a.id, 'id'));
+    const { data, error } = await supabase.from('transactions')
+      .update({ description: String(req(a.description, 'description')) })
+      .eq('id', id).eq('created_via', TAG).select('id, description');
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error('Kayıt bulunamadı veya Claude Code ile oluşturulmamış');
+    return data[0];
+  },
   async 'propose-payment'(a) {
     const f = await resolveFile(a);
     const { plan, proforma, invoice, receipts } = await planFor(f);
