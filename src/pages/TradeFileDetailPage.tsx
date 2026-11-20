@@ -34,6 +34,7 @@ import { activeBatches, rollupBatches } from '@/lib/batchRollup';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
 import { ContainerListCard } from '@/components/esenkim/ContainerListCard';
+import { QualityCertificateCard } from '@/components/esenkim/QualityCertificateCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
 import { generateExportDocs } from '@/services/esenkimExportService';
 import { generateMissingDocuments, documentGenerationState } from '@/lib/generateDocuments';
@@ -1014,7 +1015,9 @@ export function TradeFileDetailPage() {
   const showFinancials = ['sale', 'delivery', 'completed'].includes(file.status);
   // Araç listesi kartı (Belgeler'in üstünde): tek yükleme veya parti dosyası; partili ana dosyada araçlar partilere ait
   const vehicleListCard = !isPartial && ['sale', 'delivery', 'completed'].includes(file.status)
-    ? (isExport ? <ContainerListCard file={file} writable={writable} /> : <VehicleListCard file={file} writable={writable} />)
+    ? (isExport
+        ? <div className="space-y-5"><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /></div>
+        : <VehicleListCard file={file} writable={writable} />)
     : null;
   const financialSummary = showFinancials ? (
     <FinancialSummary

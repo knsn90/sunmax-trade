@@ -179,6 +179,8 @@ export interface Product extends Timestamps {
   is_active: boolean;
   created_by: string | null;
   logo_url: string | null;
+  /** Esenkim: kalite sertifikası şablonu (migration 081) */
+  coa_template?: import('@/lib/esenkim/qualityCert').CoaTemplate | null;
 }
 
 // ─── Price List ─────────────────────────────────────────────────────────────
