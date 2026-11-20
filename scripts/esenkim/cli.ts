@@ -132,6 +132,13 @@ const actions: Record<string, (a: A) => Promise<unknown>> = {
     return { id: c.id, name: c.name };
   },
 
+  // ── Tedarikçi ──
+  async 'find-supplier'(a) {
+    const { data, error } = await supabase.from('suppliers').select('id, name, country, city').ilike('name', `%${a.query ?? ''}%`).limit(20);
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
   // ── Ürün ──
   async 'find-product'(a) {
     const { data, error } = await supabase.from('products').select('id, name, hs_code, unit').ilike('name', `%${a.query ?? ''}%`).limit(10);
@@ -195,6 +202,14 @@ const actions: Record<string, (a: A) => Promise<unknown>> = {
     if (bad.length) throw new Error(`Güncellenemeyen alan(lar): ${bad.join(', ')}. İzinli: ${ORDER_INFO_FIELDS.join(', ')}`);
     await tradeFileService.updateOrderInfo(f.id, patch);
     return { id: f.id, updated: Object.keys(patch) };
+  },
+
+  /** Mevcut Dropbox klasörünü dosyaya bağla (uygulamadaki "Klasör bağla" ile aynı servis). */
+  async 'link-folder'(a) {
+    const f = await resolveFile(a);
+    const r = await dropboxService.linkFolder(String(req(a.folderPath, 'folderPath')));
+    await dropboxService.saveFolderToDb(f.id, r.folderPath, r.folderUrl);
+    return r;
   },
 
   // ── Konteynerler ──
