@@ -27,6 +27,8 @@ export const ORDER_INFO_FIELDS = [
   'vessel_name', 'eta', 'arrival_date', 'gross_weight_kg', 'packages',
   'payment_terms', 'incoterms', 'port_of_loading', 'port_of_discharge', 'transport_mode',
   'tonnage_mt', 'delivered_admt', 'count_unit', 'qty_unit',
+  // Esenkim ödeme planı (Faz 4) — peşinat oranı
+  'advance_rate',
   // Konteyner / deniz sevkiyatı (yalnız export_container profilinde gösterilir)
   'booking_no', 'voyage_no', 'etd', 'shipped_on_board_date', 'transshipment',
   'final_delivery', 'equipment', 'carrier_name',

@@ -31,6 +31,7 @@ export const ORDER_FIELD_DEFS: Record<OrderInfoField, FieldDef> = {
   tonnage_mt:        { label: 'Sipariş Miktarı', type: 'number', decimals: 3, hint: 'Ürün birimi (MT/ADMT) cinsinden sipariş edilen miktar' },
   delivered_admt:    { label: 'Teslim Miktarı',  type: 'number', decimals: 3, hint: 'Gerçek teslim miktarı — belgelerin tek doğru kaynağı. Boşsa sipariş miktarı kullanılır' },
   packages:          { label: 'Paket Sayısı',    type: 'number' },
+  advance_rate:      { label: 'Peşinat Oranı (%)', type: 'number', decimals: 2, hint: 'Peşinat = proforma tutarı × oran; bakiye = fatura − tahsil edilen peşinat' },
   payment_terms:     { label: 'Ödeme Şartı',     type: 'text', hint: 'Proforma ve faturaya otomatik gelir' },
   incoterms:         { label: 'Teslim Koşulları', type: 'text', hint: 'Belgelere otomatik gelir' },
   port_of_loading:   { label: 'Yükleme Limanı',  type: 'text' },
