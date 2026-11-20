@@ -10,11 +10,10 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TradeFile, Transaction } from '@/types/database';
 import type { CurrencyCode } from '@/types/enums';
-import type { TransactionFormData } from '@/types/forms';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useExchangeRates } from '@/hooks/useExchangeRate';
 import { useBankAccounts } from '@/hooks/useSettings';
-import { transactionService } from '@/services/transactionService';
+import { createDraftReceipt } from '@/services/esenkimReceiptService';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { buildPaymentPlan, matchReceipt, suggestedReceipt, type PlanStage } from '@/lib/esenkim/paymentPlan';
 import { fCurrency, fDate, today } from '@/lib/formatters';
@@ -96,52 +95,23 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
   const rateOf = (c: string) => (c === 'USD' ? 1 : Number(rates?.rates?.[c]) || 0);
 
   const create = useMutation({
-    mutationFn: async () => {
-      if (!(amountNum > 0)) throw new Error('Tutar girin');
-      if (!file.customer_id) throw new Error('Dosyada müşteri yok');
-      const r = rateOf(planCcy);
-      if (!(r > 0)) throw new Error(`${planCcy} kuru alınamadı (internet / kur servisi)`);
-      const fee = parseAmount(form.fee);
-      const feeRate = fee > 0 ? rateOf(form.feeCcy) : 1;
-      if (fee > 0 && !(feeRate > 0)) throw new Error(`${form.feeCcy} kuru alınamadı`);
-      const stg = match?.stage ?? 'balance';
-      const bank = banks.find(b => b.id === form.bankId);
-      const desc = stg === 'advance'
-        ? `Peşinat tahsilatı (%${rate})${proforma?.proforma_no ? ` — ${proforma.proforma_no}` : ''}`
-        : `Bakiye tahsilatı${invoice?.invoice_no ? ` — ${invoice.invoice_no}` : ''}`;
-      const data: TransactionFormData = {
-        transaction_date: form.date,
-        transaction_type: 'receipt',
-        trade_file_id: file.id,
-        party_type: 'customer',
-        customer_id: file.customer_id,
-        supplier_id: undefined,
-        service_provider_id: undefined,
-        party_name: file.customer?.name ?? '',
-        description: desc,
-        reference_no: form.reference.trim(),
-        currency: planCcy as TransactionFormData['currency'],
-        amount: amountNum,
-        exchange_rate: Number(r.toFixed(6)),
-        paid_amount: amountNum,
-        payment_status: 'paid',
-        payment_method: 'banka_havalesi',
-        bank_name: bank?.bank_name ?? '',
-        bank_account_no: '',
-        swift_bic: bank?.swift_bic ?? '',
-        card_type: '',
-        cash_receiver: '',
-        masraf_turu: fee > 0 ? 'Banka masrafı' : '',
-        masraf_tutar: fee,
-        masraf_currency: (fee > 0 ? form.feeCcy : planCcy) as TransactionFormData['masraf_currency'],
-        masraf_rate: Number(feeRate.toFixed(6)),
-        notes: form.notes.trim(),
-        kasa_id: '',
-        bank_account_id: form.bankId,
-        auto_close: false,
-      };
-      return transactionService.create(data);
-    },
+    mutationFn: async () => createDraftReceipt({
+      file,
+      stage: match?.stage ?? 'balance',
+      advanceRate: rate,
+      proformaNo: proforma?.proforma_no,
+      invoiceNo: invoice?.invoice_no,
+      date: form.date,
+      amount: amountNum,
+      currency: planCcy,
+      rate: rateOf(planCcy),
+      reference: form.reference,
+      bank: banks.find(b => b.id === form.bankId) ?? null,
+      fee: parseAmount(form.fee),
+      feeCurrency: form.feeCcy,
+      feeRate: rateOf(form.feeCcy),
+      notes: form.notes,
+    }),
     onSuccess: () => {
       toast.success('Tahsilat taslağı oluşturuldu — Muhasebe\'den onaylayın');
       setOpen(false);

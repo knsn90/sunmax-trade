@@ -674,6 +674,11 @@ export interface TradeFileAttachment {
   file_size_bytes: number | null;
   dropbox_url: string | null;
   dropbox_path: string | null;
+  /** Esenkim belge girişi (Faz 5) — SUNPLUS'ta null */
+  doc_kind?: string | null;
+  extracted?: Record<string, unknown> | null;
+  extracted_at?: string | null;
+  applied_at?: string | null;
   created_by: string | null;
   created_at: string;
 }
