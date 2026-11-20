@@ -42,6 +42,15 @@ export const ORDER_FIELD_DEFS: Record<OrderInfoField, FieldDef> = {
   qty_unit:          { label: 'Miktar Birimi',   type: 'select', options: [
     { value: 'ADMT', label: 'ADMT' }, { value: 'MT', label: 'MT' },
   ] },
+  // Konteyner / deniz sevkiyatı — yalnız export_container profilinde (Esenkim) gösterilir
+  booking_no:            { label: 'Booking No',        type: 'text', hint: 'Fatura ve ambalaj listesine otomatik gelir' },
+  voyage_no:             { label: 'Sefer No',          type: 'text' },
+  etd:                   { label: 'ETD (Kalkış)',      type: 'date' },
+  shipped_on_board_date: { label: 'Gemiye Yükleme',   type: 'date', hint: 'B/L / Seaway Bill üzerindeki "Shipped on Board" tarihi' },
+  transshipment:         { label: 'Aktarma',           type: 'text', hint: 'örn. No transshipment in Turkey' },
+  final_delivery:        { label: 'Son Teslim Yeri',   type: 'text' },
+  equipment:             { label: 'Ekipman',           type: 'text', hint: "örn. 2 x 40' HC — konteyner kartından otomatik önerilir" },
+  carrier_name:          { label: 'Taşıyıcı Hat',      type: 'text', hint: 'örn. Emkay Line' },
   transport_mode:    {
     label: 'Yükleme Türü', type: 'select', hint: 'Plaka / vagon no ve belgelerdeki araç etiketi buna göre değişir',
     options: [

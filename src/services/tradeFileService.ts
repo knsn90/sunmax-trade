@@ -27,12 +27,16 @@ export const ORDER_INFO_FIELDS = [
   'vessel_name', 'eta', 'arrival_date', 'gross_weight_kg', 'packages',
   'payment_terms', 'incoterms', 'port_of_loading', 'port_of_discharge', 'transport_mode',
   'tonnage_mt', 'delivered_admt', 'count_unit', 'qty_unit',
+  // Konteyner / deniz sevkiyatı (yalnız export_container profilinde gösterilir)
+  'booking_no', 'voyage_no', 'etd', 'shipped_on_board_date', 'transshipment',
+  'final_delivery', 'equipment', 'carrier_name',
 ] as const;
 export type OrderInfoField = (typeof ORDER_INFO_FIELDS)[number];
 /** Partilerin boş alanlarına yayılabilen metin alanları (tarih/sayı parti bazlıdır, yayılmaz). */
 export const ORDER_INFO_TEXT_FIELDS = [
   'septi_ref', 'insurance_tr', 'insurance_ir', 'bl_number', 'proforma_ref', 'customer_ref',
   'vessel_name', 'payment_terms', 'incoterms', 'port_of_loading', 'port_of_discharge',
+  'booking_no', 'voyage_no', 'transshipment', 'final_delivery', 'equipment', 'carrier_name',
 ] as const;
 
 // Minimal select for paginated list page (TradeFilesPage) — sadece gösterilen alanlar
@@ -68,6 +72,7 @@ const FILE_DETAIL_SELECT = `
   selling_price, purchase_price, incoterms, transport_mode,
   port_of_loading, port_of_discharge, proforma_ref, register_no, septi_ref,
   insurance_tr, insurance_ir, eta, vessel_name, revised_eta, delay_notes, currency,
+  booking_no, voyage_no, etd, shipped_on_board_date, transshipment, final_delivery, equipment, carrier_name,
   purchase_currency, sale_currency, freight_cost, freight_currency, parent_file_id,
   batch_no, customer_id, product_id, created_by, created_at,
   updated_at, deleted_at, cancel_reason, supplier_id,

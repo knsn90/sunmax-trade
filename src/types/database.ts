@@ -64,7 +64,11 @@ export interface CompanySettings extends Timestamps {
   payment_terms: string;
   file_prefix: string;
   logo_url: string;
+  /** Belge/ekran profili — 'standard' (SUNPLUS) | 'export_container' (Esenkim konteyner ihracatı) */
+  doc_profile?: DocProfile;
 }
+
+export type DocProfile = 'standard' | 'export_container';
 
 export interface BankAccount extends Timestamps {
   id: string;
@@ -249,6 +253,15 @@ export interface TradeFile extends Timestamps {
   dropbox_folder_path: string | null;
   dropbox_folder_url: string | null;
   register_no: string | null;
+  // Konteyner / deniz sevkiyatı (export_container profili; SUNPLUS'ta NULL)
+  booking_no?: string | null;
+  voyage_no?: string | null;
+  etd?: string | null;
+  shipped_on_board_date?: string | null;
+  transshipment?: string | null;
+  final_delivery?: string | null;
+  equipment?: string | null;
+  carrier_name?: string | null;
   // Delivery phase
   delivered_admt: number | null;
   gross_weight_kg: number | null;
@@ -445,6 +458,13 @@ export interface PackingListItem {
   reels: number;
   admt: number;
   gross_weight_kg: number;
+  // Konteyner detayları (export_container profili; SUNPLUS'ta NULL)
+  container_no?: string | null;
+  seal_no?: string | null;
+  container_type?: string | null;
+  truck_plate?: string | null;
+  net_weight_kg?: number | null;
+  tare_kg?: number | null;
 }
 
 // ─── Kasa (Cash Register) ────────────────────────────────────────────────────

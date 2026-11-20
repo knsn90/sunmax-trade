@@ -33,6 +33,8 @@ import { buildConsolidatedPackingList, buildConsolidatedInvoice } from '@/lib/co
 import { activeBatches, rollupBatches } from '@/lib/batchRollup';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
+import { ContainerListCard } from '@/components/esenkim/ContainerListCard';
+import { useDocProfile } from '@/hooks/useDocProfile';
 import { generateMissingDocuments, documentGenerationState } from '@/lib/generateDocuments';
 import { useCustomers } from '@/hooks/useEntities';
 import { useExchangeRates } from '@/hooks/useExchangeRate';
@@ -609,6 +611,8 @@ export function TradeFileDetailPage() {
   }, [file?.id, file?.file_no, id, navigate]);
   const updateSaleDetails = useUpdateSaleDetails();
   const { data: settings } = useSettings();
+  // Esenkim (export_container) profilinde konteyner kartı; SUNPLUS ('standard') değişmez
+  const { isExport } = useDocProfile();
   const { data: bankAccounts } = useBankAccounts();
   const changeStatus = useChangeStatus();
   const deleteInv = useDeleteInvoice();
@@ -1006,7 +1010,7 @@ export function TradeFileDetailPage() {
   const showFinancials = ['sale', 'delivery', 'completed'].includes(file.status);
   // Araç listesi kartı (Belgeler'in üstünde): tek yükleme veya parti dosyası; partili ana dosyada araçlar partilere ait
   const vehicleListCard = !isPartial && ['sale', 'delivery', 'completed'].includes(file.status)
-    ? <VehicleListCard file={file} writable={writable} />
+    ? (isExport ? <ContainerListCard file={file} writable={writable} /> : <VehicleListCard file={file} writable={writable} />)
     : null;
   const financialSummary = showFinancials ? (
     <FinancialSummary

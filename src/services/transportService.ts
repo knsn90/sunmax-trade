@@ -28,6 +28,12 @@ export interface TransportPlate {
   reels: number;
   admt: number;
   gross_weight_kg: number;
+  /** Konteyner detayları (export_container profili) — plate_no = konteyner no */
+  seal_no?: string | null;
+  container_type?: string | null;
+  truck_plate?: string | null;
+  net_weight_kg?: number | null;
+  tare_kg?: number | null;
   notified_groups: string[];
   created_at: string;
 }
@@ -84,7 +90,7 @@ export const transportService = {
   // ── Plates ──────────────────────────────────────────────────────────────
   async addPlates(
     planId: string,
-    plates: (string | { plate_no: string; reels?: number; admt?: number; gross_weight_kg?: number })[],
+    plates: (string | ({ plate_no: string; reels?: number; admt?: number; gross_weight_kg?: number } & Partial<Pick<TransportPlate, 'seal_no' | 'container_type' | 'truck_plate' | 'net_weight_kg' | 'tare_kg'>>))[],
     startOrder = 0,
   ): Promise<void> {
     const rows = plates.map((p, i) => ({
