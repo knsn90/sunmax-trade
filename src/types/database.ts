@@ -423,6 +423,8 @@ export interface Invoice extends Timestamps {
   qty_unit: string;
   /** export_container profili belge anlık kopyası — NULL ise standart şablon */
   export_meta?: import('@/lib/esenkim/exportMeta').ExportMeta | null;
+  /** 'claude_code' = Claude Code (API anahtarı) ile oluşturuldu */
+  created_via?: string | null;
   // Joined
   trade_file?: TradeFile;
   customer?: Customer;
@@ -462,6 +464,8 @@ export interface PackingList extends Timestamps {
   qty_unit: string;
   /** export_container profili belge anlık kopyası — NULL ise standart şablon */
   export_meta?: import('@/lib/esenkim/exportMeta').ExportMeta | null;
+  /** 'claude_code' = Claude Code (API anahtarı) ile oluşturuldu */
+  created_via?: string | null;
   // Joined
   trade_file?: TradeFile;
   customer?: Customer;
@@ -552,6 +556,8 @@ export interface Transaction extends Timestamps {
   kasa?: Kasa;
   bank_account?: BankAccount;
   creator?: Pick<Profile, 'id' | 'full_name'> | null;
+  /** 'claude_code' = Claude Code (API anahtarı) ile oluşturuldu */
+  created_via?: string | null;
 }
 
 // ─── System ─────────────────────────────────────────────────────────────────

@@ -36,6 +36,7 @@ export interface QualityCertificate {
   parameters: QcParameter[];
   conclusion: string;
   doc_status: 'draft' | 'approved';
+  created_via?: string | null;
   created_at: string;
   updated_at: string;
 }

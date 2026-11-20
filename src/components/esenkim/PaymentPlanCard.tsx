@@ -153,11 +153,11 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
       {/* Aşamalar */}
       <div className="px-6 pt-2 pb-3">
         <div className="overflow-x-auto rounded-lg border border-[#F0EEEA]">
-          <table className="w-full min-w-[560px] text-[12px]">
+          <table className="w-full md:min-w-[560px] text-[12px]">
             <thead>
               <tr className="bg-gray-50/70">
                 <th className={cn(th, 'text-left')}>Aşama</th>
-                <th className={cn(th, 'text-right')}>Beklenen</th>
+                <th className={cn(th, 'text-right hidden sm:table-cell')}>Beklenen</th>
                 <th className={cn(th, 'text-right')}>Tahsil</th>
                 <th className={cn(th, 'text-right')}>Kalan</th>
                 <th className={cn(th, 'text-left')}>Durum</th>
@@ -169,7 +169,7 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
                 return (
                   <tr key={s.key} className="border-t border-gray-50">
                     <td className="px-3 py-2.5 font-semibold text-gray-800">{stageLabel(s)}</td>
-                    <td className="px-3 py-2.5 text-right text-gray-600">{fCurrency(s.due, planCcy)}</td>
+                    <td className="px-3 py-2.5 text-right text-gray-600 hidden sm:table-cell">{fCurrency(s.due, planCcy)}</td>
                     <td className="px-3 py-2.5 text-right text-green-700 font-semibold">{s.collected ? fCurrency(s.collected, planCcy) : '—'}</td>
                     <td className="px-3 py-2.5 text-right font-bold text-gray-900">{s.status === 'waiting' ? '—' : fCurrency(s.open, planCcy)}</td>
                     <td className="px-3 py-2.5">
@@ -183,7 +183,7 @@ export function PaymentPlanCard({ file, writable }: { file: TradeFile; writable:
               })}
               <tr className="border-t border-gray-100 bg-gray-50/50">
                 <td className="px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-gray-500">Toplam</td>
-                <td className="px-3 py-2.5 text-right font-semibold text-gray-700">{fCurrency(plan.contractTotal, planCcy)}</td>
+                <td className="px-3 py-2.5 text-right font-semibold text-gray-700 hidden sm:table-cell">{fCurrency(plan.contractTotal, planCcy)}</td>
                 <td className="px-3 py-2.5 text-right font-bold text-green-700">{fCurrency(plan.collected, planCcy)}</td>
                 <td className="px-3 py-2.5 text-right font-black text-gray-900" style={{ color: plan.remaining > 0.01 ? '#b45309' : '#16a34a' }}>{fCurrency(plan.remaining, planCcy)}</td>
                 <td />

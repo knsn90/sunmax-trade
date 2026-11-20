@@ -37,6 +37,7 @@ import { ContainerListCard } from '@/components/esenkim/ContainerListCard';
 import { QualityCertificateCard } from '@/components/esenkim/QualityCertificateCard';
 import { PaymentPlanCard } from '@/components/esenkim/PaymentPlanCard';
 import { DocumentIntakeCard } from '@/components/esenkim/DocumentIntakeCard';
+import { PendingApprovalsCard } from '@/components/esenkim/PendingApprovalsCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
 import { generateExportDocs } from '@/services/esenkimExportService';
 import { generateMissingDocuments, documentGenerationState } from '@/lib/generateDocuments';
@@ -1019,7 +1020,7 @@ export function TradeFileDetailPage() {
   const vehicleListCard = !isPartial && ['sale', 'delivery', 'completed'].includes(file.status)
     ? (isExport
         // İş akışı sırası: belge gelir → konteyner/sevkiyat dolar → sertifika → ödeme
-        ? <div className="space-y-5"><DocumentIntakeCard file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} /><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /><PaymentPlanCard file={file} writable={writable} /></div>
+        ? <div className="space-y-5"><PendingApprovalsCard file={file} writable={writable} /><DocumentIntakeCard file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} /><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /><PaymentPlanCard file={file} writable={writable} /></div>
         : <VehicleListCard file={file} writable={writable} />)
     : null;
   const financialSummary = showFinancials ? (

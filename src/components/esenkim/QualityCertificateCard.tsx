@@ -72,8 +72,8 @@ function Cell({ value, onCommit, placeholder, className, disabled, numeric, mult
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 py-1.5 border-b border-dashed border-gray-100">
-      <span className="text-[12px] text-gray-500 w-40 shrink-0">{label}</span>
+    <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3 py-1.5 border-b border-dashed border-gray-100">
+      <span className="text-[11px] md:text-[12px] text-gray-500 md:w-40 shrink-0">{label}</span>
       <div className="flex-1 min-w-0">{children}</div>
     </div>
   );
@@ -237,7 +237,24 @@ function CertEditor({ cert, writable, refNetKg, productHs, canSaveTemplate, onPr
 
       {/* Parametreler */}
       <div className="px-4 pb-3">
-        <div className="overflow-x-auto rounded-lg border border-[#F0EEEA]">
+        {/* Mobil: parametre başına bir satır, yalnız gerçek değer girilir (ad / norm şablondan gelir) */}
+        <div className="md:hidden divide-y divide-gray-50 rounded-lg border border-[#F0EEEA]">
+          {params.map((p, i) => (
+            <div key={i} className={cn('px-3 py-2.5 space-y-1.5', checkParameter(p) === 'fail' && 'bg-amber-50/50')}>
+              <div className="flex items-start gap-2">
+                <span className="text-[11px] text-gray-400 w-4 shrink-0">{i + 1}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-900 leading-snug">{p.name || '—'}</div>
+                  <div className="text-[11px] text-gray-400">Norm: {p.norm || '—'}</div>
+                </div>
+                <CheckIcon p={p} />
+              </div>
+              <Cell value={p.actual} disabled={locked} placeholder="Gerçek değer" className="h-10 text-[14px]" onCommit={v => setParam(i, 'actual', v)} />
+            </div>
+          ))}
+          {params.length === 0 && <div className="px-3 py-4 text-center text-[11px] text-gray-400">Parametre yok — masaüstünden ekleyin.</div>}
+        </div>
+        <div className="hidden md:block overflow-x-auto rounded-lg border border-[#F0EEEA]">
           <table className="w-full min-w-[720px] text-[12px]">
             <thead>
               <tr className="bg-gray-50/70">
@@ -282,7 +299,7 @@ function CertEditor({ cert, writable, refNetKg, productHs, canSaveTemplate, onPr
           <button
             type="button"
             onClick={() => save.mutate({ parameters: [...params, { name: '', norm: '', actual: '' }] })}
-            className="mt-2 text-[11px] font-semibold text-gray-500 hover:text-gray-700 px-2 py-1 rounded-lg hover:bg-gray-50 flex items-center gap-1"
+            className="hidden md:flex mt-2 text-[11px] font-semibold text-gray-500 hover:text-gray-700 px-2 py-1 rounded-lg hover:bg-gray-50 items-center gap-1"
           >
             <HugeiconsIcon icon={Add01Icon} size={12} /> Parametre ekle
           </button>

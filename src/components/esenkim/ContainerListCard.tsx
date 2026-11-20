@@ -132,6 +132,9 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
     }
   }
   const firstInputRef = useRef<HTMLInputElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
+  /** Görünür olan (masaüstü tablo / mobil form) yeni konteyner alanı */
+  const newInputEl = () => (firstInputRef.current?.offsetParent ? firstInputRef.current : mobileInputRef.current);
 
   const rows: TransportPlate[] = (plan?.transport_plates ?? [])
     .filter(p => p.plate_status !== 'cancelled')
@@ -215,7 +218,7 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
       await qc.invalidateQueries({ queryKey: ['transport_plan', file.id] });
       // Tip ve kap sayısı çoğu zaman tüm konteynerlerde aynı: sonraki satıra taşınır
       setDraft({ ...empty, type: draft.type, packages: draft.packages });
-      firstInputRef.current?.focus();
+      newInputEl()?.focus();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -253,7 +256,7 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
           )}
           <button
             type="button"
-            onClick={() => { firstInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstInputRef.current?.focus(); }}
+            onClick={() => { const el = newInputEl(); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus(); }}
             className="h-8 px-3.5 rounded-lg text-white text-[12px] font-semibold flex items-center gap-1.5 hover:opacity-90 transition-opacity"
             style={{ background: PRIMARY_ACTION }}
           >
@@ -321,9 +324,9 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
         )}
       </div>
 
-      {/* Konteyner tablosu */}
+      {/* Konteyner tablosu (masaüstü) */}
       <div className="px-6 pt-3 pb-4">
-        <div className="overflow-x-auto rounded-lg border border-[#F0EEEA]">
+        <div className="hidden md:block overflow-x-auto rounded-lg border border-[#F0EEEA]">
           <table className="w-full min-w-[820px] text-[12px]">
             <thead>
               <tr className="bg-gray-50/70">
@@ -457,6 +460,97 @@ export function ContainerListCard({ file, writable }: { file: TradeFile; writabl
               </tfoot>
             )}
           </table>
+        </div>
+        {/* Konteyner kartları (mobil) — yatay kaydırma yok, dokunmaya uygun alanlar */}
+        <div className="md:hidden space-y-2.5">
+          {rows.map((r, i) => {
+            const f = (label: string, node: React.ReactNode) => (
+              <label className="block space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{label}</span>
+                {node}
+              </label>
+            );
+            const mc = 'h-10 text-[14px]';
+            return (
+              <div key={r.id} className="rounded-xl border border-[#F0EEEA] p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-[11px] text-gray-400 w-4">{i + 1}</span>
+                  <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                    {writable
+                      ? <Cell value={r.plate_no} onCommit={v => { const n = normalizeContainerNo(v); if (n) patch(r, { plate_no: formatContainerNo(n) }); }} className={cn('font-mono', mc)} />
+                      : <span className="font-mono font-bold text-[14px] text-gray-900">{r.plate_no}</span>}
+                    <ContainerBadge value={r.plate_no} />
+                  </div>
+                  {writable && (
+                    <button type="button" onClick={() => removeRow(r)} aria-label={`${r.plate_no} satırını sil`}
+                      className="w-10 h-10 rounded-lg flex items-center justify-center text-gray-300 active:bg-red-50 active:text-red-500">
+                      <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                    </button>
+                  )}
+                </div>
+                {writable ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {f('Mühür', <Cell value={r.seal_no} className={mc} onCommit={v => patch(r, { seal_no: v.trim() || null })} />)}
+                    {f('Tip', (
+                      <select value={r.container_type ?? ''} onChange={e => patch(r, { container_type: e.target.value || null })}
+                        className="w-full bg-gray-50 rounded-md px-2 h-10 text-[14px] font-semibold text-gray-900 outline-none">
+                        <option value="">—</option>
+                        {CONTAINER_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    ))}
+                    {f('Çekici plaka', <Cell value={r.truck_plate} className={mc} placeholder="33 NK 799" onCommit={v => patch(r, { truck_plate: v.trim().toUpperCase() || null })} />)}
+                    {f('Kap', <Cell numeric value={r.reels} className={mc} onCommit={v => patch(r, { reels: Math.round(num(v) ?? 0) })} />)}
+                    {f('Net kg', <Cell numeric value={r.net_weight_kg} className={mc} onCommit={v => patch(r, { net_weight_kg: num(v) })} />)}
+                    {f('Dara kg', <Cell numeric value={r.tare_kg} className={mc} onCommit={v => patch(r, { tare_kg: num(v) })} />)}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] text-gray-600">
+                    <span>Mühür: <b className="text-gray-900">{r.seal_no || '—'}</b></span>
+                    <span>Tip: <b className="text-gray-900">{r.container_type || '—'}</b></span>
+                    <span>Plaka: <b className="text-gray-900">{r.truck_plate || '—'}</b></span>
+                    <span>Kap: <b className="text-gray-900">{fN(r.reels ?? 0, 0)}</b></span>
+                    <span>Net: <b className="text-gray-900">{fN(r.net_weight_kg ?? 0, 0)} kg</b></span>
+                    <span>Dara: <b className="text-gray-900">{fN(r.tare_kg ?? 0, 0)} kg</b></span>
+                  </div>
+                )}
+                <div className="mt-2 text-right text-[12px] text-gray-500">Brüt <b className="text-gray-900">{fN(grossOf(r), 0)} kg</b></div>
+              </div>
+            );
+          })}
+
+          {writable && (
+            <div className="rounded-xl border border-dashed border-[#E8E6E0] bg-gray-50/40 p-3 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Yeni konteyner</div>
+              <input ref={mobileInputRef} value={draft.container} disabled={saving} placeholder="Konteyner no — TEMU880566-6"
+                onChange={e => setDraft(d => ({ ...d, container: e.target.value }))}
+                className={cn(newInput, 'h-10 text-[14px] font-mono')} />
+              <div className="grid grid-cols-2 gap-2">
+                <input value={draft.seal} disabled={saving} placeholder="Mühür" onChange={e => setDraft(d => ({ ...d, seal: e.target.value }))} className={cn(newInput, 'h-10 text-[14px]')} />
+                <select value={draft.type} disabled={saving} onChange={e => setDraft(d => ({ ...d, type: e.target.value }))}
+                  className="w-full bg-white rounded-md px-2 h-10 text-[14px] font-semibold text-gray-900 outline-none ring-1 ring-gray-200">
+                  {CONTAINER_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <input value={draft.truck} disabled={saving} placeholder="Çekici plaka" onChange={e => setDraft(d => ({ ...d, truck: e.target.value }))} className={cn(newInput, 'h-10 text-[14px]')} />
+                <input value={draft.packages} disabled={saving} inputMode="decimal" placeholder="Kap" onChange={e => setDraft(d => ({ ...d, packages: e.target.value }))} className={cn(newInput, 'h-10 text-[14px] text-right')} />
+                <input value={draft.net} disabled={saving} inputMode="decimal" placeholder="Net kg" onChange={e => setDraft(d => ({ ...d, net: e.target.value }))} className={cn(newInput, 'h-10 text-[14px] text-right')} />
+                <input value={draft.tare} disabled={saving} inputMode="decimal" placeholder="Dara kg" onChange={e => setDraft(d => ({ ...d, tare: e.target.value }))} className={cn(newInput, 'h-10 text-[14px] text-right')} />
+              </div>
+              <button type="button" onClick={addRow} disabled={saving || !draft.container.trim()}
+                className="w-full h-10 rounded-lg text-white text-[13px] font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5"
+                style={{ background: PRIMARY_ACTION }}>
+                <HugeiconsIcon icon={Add01Icon} size={14} /> Konteyneri ekle
+              </button>
+            </div>
+          )}
+
+          {rows.length > 0 && (
+            <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600 flex flex-wrap gap-x-4 gap-y-1">
+              <span className="font-bold text-gray-900">{equipmentSuggestion || `${rows.length} konteyner`}</span>
+              <span>Kap <b className="text-gray-900">{fN(tot.packages, 0)}</b></span>
+              <span>Net <b className="text-gray-900">{fN(tot.net, 0)}</b></span>
+              <span>Brüt <b className="text-gray-900">{fN(tot.gross, 0)}</b></span>
+            </div>
+          )}
         </div>
         {rows.length === 0 && !writable && <p className="text-[12px] text-gray-400 pt-2">Konteyner girilmemiş.</p>}
       </div>

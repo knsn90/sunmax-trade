@@ -15,7 +15,34 @@ import { Key01Icon, Copy01Icon, Alert02Icon } from '@hugeicons/core-free-icons';
 import { toast } from 'sonner';
 
 interface ApiKeyRow { id: string; name: string; key_prefix: string; user_id: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
-interface AuditRow { id: string; action: string; target: string | null; ok: boolean; created_at: string }
+interface AuditRow { id: string; action: string; target: string | null; ok: boolean; created_at: string; detail: { error?: string } | null }
+
+/** CLI eylemlerinin Türkçe karşılığı; `write` = veri değiştiren işlem */
+const ACTION_LABEL: Record<string, { label: string; write?: boolean }> = {
+  session: { label: 'Oturum açıldı' },
+  whoami: { label: 'Kimlik kontrolü' },
+  'find-customer': { label: 'Müşteri arandı' },
+  'create-customer': { label: 'Müşteri oluşturuldu', write: true },
+  'find-supplier': { label: 'Tedarikçi arandı' },
+  'find-product': { label: 'Ürün arandı' },
+  'find-file': { label: 'Dosya arandı' },
+  'get-file': { label: 'Dosya okundu' },
+  'create-file': { label: 'Dosya açıldı', write: true },
+  'convert-to-sale': { label: 'Satışa çevrildi', write: true },
+  'update-file': { label: 'Sipariş bilgileri güncellendi', write: true },
+  'link-folder': { label: 'Dropbox klasörü bağlandı', write: true },
+  'upsert-containers': { label: 'Konteynerler yazıldı', write: true },
+  'generate-docs': { label: 'Taslak CI / PL oluşturuldu', write: true },
+  'refresh-docs': { label: 'Taslak belgeler yenilendi', write: true },
+  'set-doc-date': { label: 'Belge tarihi değiştirildi', write: true },
+  'create-coa': { label: 'Kalite sertifikası oluşturuldu', write: true },
+  attach: { label: 'Belge eklendi (Dropbox)', write: true },
+  diff: { label: 'Belge sistemle karşılaştırıldı' },
+  apply: { label: 'Belgeden bilgiler uygulandı', write: true },
+  'payment-plan': { label: 'Ödeme planı okundu' },
+  'propose-payment': { label: 'Taslak tahsilat oluşturuldu', write: true },
+  'set-receipt-description': { label: 'Tahsilat açıklaması düzeltildi', write: true },
+};
 
 async function sha256(s: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -41,9 +68,18 @@ export function ApiKeysSection() {
   const { data: log = [] } = useQuery({
     queryKey: ['api-audit-log'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('api_audit_log').select('id, action, target, ok, created_at').order('created_at', { ascending: false }).limit(25);
+      const { data, error } = await supabase.from('api_audit_log').select('id, action, target, ok, created_at, detail')
+        .neq('action', 'session').order('created_at', { ascending: false }).limit(40);
       if (error) throw new Error(error.message);
-      return data as AuditRow[];
+      const rows = data as AuditRow[];
+      // Hedef dosya kimliklerini dosya numarasına çevir
+      const ids = [...new Set(rows.map(r => r.target).filter((t): t is string => !!t && /^[0-9a-f-]{36}$/.test(t)))];
+      const names: Record<string, string> = {};
+      if (ids.length) {
+        const { data: files } = await supabase.from('trade_files').select('id, file_no').in('id', ids);
+        for (const f of (files ?? []) as { id: string; file_no: string }[]) names[f.id] = f.file_no;
+      }
+      return rows.map(r => ({ ...r, target: r.target ? (names[r.target] ?? (ids.includes(r.target) ? '' : r.target)) : null }));
     },
   });
 
@@ -71,6 +107,8 @@ export function ApiKeysSection() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const [showReads, setShowReads] = useState(false);
+  const shownLog = showReads ? log : log.filter(l => ACTION_LABEL[l.action]?.write || !l.ok || !ACTION_LABEL[l.action]);
   const copy = (t: string) => navigator.clipboard.writeText(t).then(() => toast.success('Kopyalandı'));
   const envLine = fresh ? `export ESENKIM_API_KEY=${fresh}` : '';
 
@@ -145,13 +183,23 @@ export function ApiKeysSection() {
 
         {log.length > 0 && (
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5 mt-2">Son işlemler</div>
+            <div className="flex items-center justify-between mb-1.5 mt-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Son işlemler{showReads ? '' : ' · yalnız değişiklikler'}</span>
+              <button type="button" onClick={() => setShowReads(v => !v)} className="text-[11px] font-semibold text-gray-400 hover:text-gray-700">
+                {showReads ? 'Yalnız değişiklikler' : 'Okumaları da göster'}
+              </button>
+            </div>
             <div className="max-h-56 overflow-y-auto divide-y divide-gray-50 rounded-xl ring-1 ring-gray-100">
-              {log.map(l => (
-                <div key={l.id} className="flex items-center gap-3 px-3 py-1.5 text-[11px]">
+              {shownLog.length === 0 && <div className="px-3 py-3 text-[11px] text-gray-400">Kayıt yok.</div>}
+              {shownLog.map(l => (
+                <div key={l.id} className="flex items-center gap-3 px-3 py-1.5 text-[11px]" title={l.detail?.error ?? l.action}>
                   <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', l.ok ? 'bg-green-400' : 'bg-red-400')} />
-                  <span className="font-mono text-gray-700">{l.action}</span>
-                  <span className="text-gray-400 truncate flex-1">{l.target ?? ''}</span>
+                  <span className={cn(ACTION_LABEL[l.action]?.write ? 'font-semibold text-gray-800' : 'text-gray-500')}>
+                    {ACTION_LABEL[l.action]?.label ?? l.action}
+                  </span>
+                  <span className="text-gray-400 truncate flex-1">
+                    {l.target ?? ''}{!l.ok && l.detail?.error ? <span className="text-red-500"> · {l.detail.error}</span> : null}
+                  </span>
                   <span className="text-gray-400">{new Date(l.created_at).toLocaleString('tr-TR')}</span>
                 </div>
               ))}
