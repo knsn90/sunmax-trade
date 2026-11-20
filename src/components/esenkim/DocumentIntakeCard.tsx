@@ -280,6 +280,9 @@ function IntakeRow({ a, writable, active, onReview, onReread, onKind }: {
               <HugeiconsIcon icon={LinkSquare02Icon} size={12} />
             </a>
           )}
+          {a.created_via === 'claude_code' && (
+            <span className="rounded-full bg-violet-50 px-1.5 text-[9px] font-bold uppercase tracking-wider text-violet-600">Claude Code</span>
+          )}
           {a.applied_at && (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700">
               <HugeiconsIcon icon={CheckmarkCircle02Icon} size={11} /> Uygulandı

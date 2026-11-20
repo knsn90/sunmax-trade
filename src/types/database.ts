@@ -679,6 +679,8 @@ export interface TradeFileAttachment {
   extracted?: Record<string, unknown> | null;
   extracted_at?: string | null;
   applied_at?: string | null;
+  /** 'claude_code' = Claude Code (API anahtarı) ile oluşturuldu */
+  created_via?: string | null;
   created_by: string | null;
   created_at: string;
 }

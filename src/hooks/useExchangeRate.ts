@@ -12,7 +12,7 @@ interface RatesResponse {
  * Fallback: frankfurter.app
  * Returns rates relative to USD.
  */
-async function fetchRates(): Promise<RatesResponse> {
+export async function fetchRates(): Promise<RatesResponse> {
   // Primary: open.er-api.com — free tier, CORS enabled
   try {
     const res = await fetch('https://open.er-api.com/v6/latest/USD');
