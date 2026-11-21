@@ -33,12 +33,8 @@ import { buildConsolidatedPackingList, buildConsolidatedInvoice } from '@/lib/co
 import { activeBatches, rollupBatches } from '@/lib/batchRollup';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
-import { ContainerListCard } from '@/components/esenkim/ContainerListCard';
-import { QualityCertificateCard } from '@/components/esenkim/QualityCertificateCard';
-import { PaymentPlanCard } from '@/components/esenkim/PaymentPlanCard';
-import { DocumentIntakeCard } from '@/components/esenkim/DocumentIntakeCard';
-import { PendingApprovalsCard } from '@/components/esenkim/PendingApprovalsCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
+import { ExportWorkspace } from '@/components/esenkim/ExportWorkspace';
 import { generateExportDocs } from '@/services/esenkimExportService';
 import { generateMissingDocuments, documentGenerationState } from '@/lib/generateDocuments';
 import { useCustomers } from '@/hooks/useEntities';
@@ -1019,8 +1015,8 @@ export function TradeFileDetailPage() {
   // Araç listesi kartı (Belgeler'in üstünde): tek yükleme veya parti dosyası; partili ana dosyada araçlar partilere ait
   const vehicleListCard = !isPartial && ['sale', 'delivery', 'completed'].includes(file.status)
     ? (isExport
-        // İş akışı sırası: belge gelir → konteyner/sevkiyat dolar → sertifika → ödeme
-        ? <div className="space-y-5"><PendingApprovalsCard file={file} writable={writable} /><DocumentIntakeCard file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} /><ContainerListCard file={file} writable={writable} /><QualityCertificateCard file={file} writable={writable} /><PaymentPlanCard file={file} writable={writable} /></div>
+        // Esenkim: adım adım ihracat süreci (Belgeler → Konteyner → Kalite → Ödeme → Onay)
+        ? <ExportWorkspace file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} />
         : <VehicleListCard file={file} writable={writable} />)
     : null;
   const financialSummary = showFinancials ? (
