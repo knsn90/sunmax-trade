@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTradeFile, useChangeStatus, useNoteDelay, useUpdateSaleDetails, tradeFileKeys } from '@/hooks/useTradeFiles';
+import { useTradeFile, useChangeStatus, useUpdateSaleDetails, tradeFileKeys } from '@/hooks/useTradeFiles';
 import { tradeFileService } from '@/services/tradeFileService';
 import { invoiceService } from '@/services/invoiceService';
 import { packingListService } from '@/services/packingListService';
@@ -39,6 +39,11 @@ import { ActionItem, STATUS_META, AddDocMenu, Section, PanelLabel, GroupLabel, K
 import { BatchRollupRows } from '@/components/trade-files/detail/BatchRollupRows';
 import { PartilerCard, batchDeliveredAdmt } from '@/components/trade-files/detail/PartilerCard';
 import { TxnAmount, FinancialSummary } from '@/components/trade-files/detail/FinancialSummary';
+import { CompletionBlockerDialog } from '@/components/trade-files/detail/CompletionBlockerDialog';
+import { CancelReasonDialog } from '@/components/trade-files/detail/CancelReasonDialog';
+import { NoteDelayDialog } from '@/components/trade-files/detail/NoteDelayDialog';
+import { BatchDocsDialog } from '@/components/trade-files/detail/BatchDocsDialog';
+import { BatchSelectorDialog } from '@/components/trade-files/detail/BatchSelectorDialog';
 import { useDocProfile } from '@/hooks/useDocProfile';
 import { ExportWorkspace } from '@/components/esenkim/ExportWorkspace';
 import { generateExportDocs } from '@/services/esenkimExportService';
@@ -48,14 +53,12 @@ import { useExchangeRates } from '@/hooks/useExchangeRate';
 import { useTransportPlan } from '@/hooks/useTransportPlan';
 import { NativeSelect } from '@/components/ui/form-elements';
 import { LoadingSpinner, EntityAvatar } from '@/components/ui/shared';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { ApprovalActions } from '@/components/ui/ApprovalActions';
 import { TransportPlanSection } from '@/components/transport/TransportPlanSection';
 import { NotesSection } from '@/components/trade-files/NotesSection';
 import { AttachmentsSection } from '@/components/trade-files/AttachmentsSection';
 import { DropboxFolderPicker } from '@/components/trade-files/DropboxFolderPicker';
 import { cn } from '@/lib/utils';
-import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import {
   ArrowLeft, FileText, Package, Receipt, Pencil, Printer,
   Trash2, TrendingUp, Truck, ChevronDown, ChevronUp, Plus,
@@ -140,9 +143,6 @@ export function TradeFileDetailPage() {
   const [batchOpen, setBatchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const toggleCard = (key: string) => setCollapsed(prev => ({ ...prev, [key]: !prev[key] }));
-  const [delayEta, setDelayEta] = useState('');
-  const [delayNotes, setDelayNotes] = useState('');
-  const noteDelay = useNoteDelay();
   const [completionBlockerOpen, setCompletionBlockerOpen] = useState(false);
   const [dropboxPickerOpen, setDropboxPickerOpen] = useState(false);
   const [dropboxCreating, setDropboxCreating] = useState(false);
@@ -1074,123 +1074,21 @@ export function TradeFileDetailPage() {
     <div className="-mx-4 md:mx-0 bg-[#f7f9fc] md:bg-transparent min-h-screen pb-8 md:-my-6 md:h-[calc(100%+3rem)] md:min-h-0 md:pb-0">
 
       {/* ── Completion Blocker Modal ─────────────────────────────────────── */}
-      <Dialog open={completionBlockerOpen} onOpenChange={setCompletionBlockerOpen}>
-        <DialogContent className="max-w-sm p-0 gap-0 overflow-hidden">
-          <DialogTitle className="sr-only">Belge Kontrolü</DialogTitle>
-          {/* Header */}
-          <div className="px-6 pt-6 pb-4 border-b border-gray-100">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Belge Kontrolü</span>
-            </div>
-            <p className="text-[13px] font-semibold text-gray-800">Dosya tamamlanamıyor</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">Aşağıdaki belgeler tamamlanmadan dosya kapatılamaz.</p>
-          </div>
-          {/* Checklist */}
-          <div className="divide-y divide-dashed divide-gray-100">
-            {completionChecks && ([
-              {
-                ok: completionChecks.purchaseCovered,
-                label: 'Satın Alma Faturası',
-                sub: 'Muhasebe → Satın Alma Faturası',
-                onAdd: () => { setCompletionBlockerOpen(false); navigate('/accounting', { state: { newInvoice: 'purchase', returnTo: `/files/${file!.id}` } }); },
-              },
-              {
-                ok: completionChecks.saleCovered,
-                label: 'Satış Faturası',
-                sub: 'Muhasebe → Satış Faturası',
-                onAdd: () => { setCompletionBlockerOpen(false); navigate('/accounting', { state: { newInvoice: 'sale', returnTo: `/files/${file!.id}` } }); },
-              },
-              {
-                ok: completionChecks.hasProforma,
-                label: 'Proforma Fatura',
-                sub: 'Belgeler → Proforma',
-                onAdd: () => { setCompletionBlockerOpen(false); setEditPI(null); setProformaOpen(true); },
-              },
-              {
-                ok: completionChecks.hasPackingList,
-                label: 'Ambalaj Listesi',
-                sub: 'Belgeler → Ambalaj Listesi',
-                onAdd: () => { setCompletionBlockerOpen(false); setEditPL(null); setPackingOpen(true); },
-              },
-              {
-                ok: completionChecks.hasCommInvoice,
-                label: 'Ticari Fatura',
-                sub: 'Belgeler → Ticari Fatura',
-                onAdd: () => { setCompletionBlockerOpen(false); setEditInvoice(null); setInvoiceOpen(true); },
-              },
-            ].map(item => (
-              <div key={item.label} className="flex items-center justify-between px-6 py-3">
-                <div>
-                  <div className={cn('text-[12px] font-semibold', item.ok ? 'text-gray-700' : 'text-gray-900')}>{item.label}</div>
-                  <div className="text-[10px] text-gray-400 mt-0.5">{item.sub}</div>
-                </div>
-                {item.ok
-                  ? <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">✓ Tamam</span>
-                  : (
-                    <button
-                      onClick={item.onAdd}
-                      className="flex items-center gap-1 text-[11px] font-semibold text-white px-2.5 py-1 rounded-full transition-opacity hover:opacity-90"
-                      style={{ background: accent }}
-                    >
-                      + Ekle
-                    </button>
-                  )
-                }
-              </div>
-            )))}
-          </div>
-          {/* Footer */}
-          <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-2">
-            <button
-              onClick={() => setCompletionBlockerOpen(false)}
-              className="px-4 py-2 rounded-xl text-[12px] font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-            >
-              Kapat
-            </button>
-            {completionChecks && Object.values(completionChecks).every(Boolean) && (
-              <button
-                onClick={() => { setCompletionBlockerOpen(false); changeStatus.mutate({ id: file!.id, status: 'completed' }); }}
-                className="px-4 py-2 rounded-xl text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
-                style={{ background: accent }}
-              >
-                Tamamla
-              </button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CompletionBlockerDialog open={completionBlockerOpen} setCompletionBlockerOpen={setCompletionBlockerOpen}
+        completionChecks={completionChecks} accent={accent}
+        onAdd={doc => {
+          setCompletionBlockerOpen(false);
+          if (doc === 'purchase' || doc === 'sale') navigate('/accounting', { state: { newInvoice: doc, returnTo: `/files/${file!.id}` } });
+          else if (doc === 'proforma') { setEditPI(null); setProformaOpen(true); }
+          else if (doc === 'packing') { setEditPL(null); setPackingOpen(true); }
+          else { setEditInvoice(null); setInvoiceOpen(true); }
+        }}
+        onComplete={() => { setCompletionBlockerOpen(false); changeStatus.mutate({ id: file!.id, status: 'completed' }); }} />
 
       {/* Cancel Reason Modal */}
-      <Dialog open={cancelModalOpen} onOpenChange={setCancelModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('detail.cancelModal.title')}</DialogTitle>
-          </DialogHeader>
-          <div className="py-2 space-y-3">
-            <p className="text-sm text-gray-500">{t('detail.cancelModal.body')}</p>
-            <textarea
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-200"
-              rows={4}
-              placeholder={t('detail.cancelModal.placeholder')}
-              value={cancelReasonText}
-              onChange={e => setCancelReasonText(e.target.value)}
-              autoFocus
-            />
-          </div>
-          <DialogFooter>
-            <button
-              className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200"
-              onClick={() => setCancelModalOpen(false)}
-            >{tc('btn.cancel')}</button>
-            <button
-              className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
-              onClick={confirmCancellation}
-              disabled={changeStatus.isPending}
-            >{t('detail.cancelModal.confirmBtn')}</button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CancelReasonDialog cancelModalOpen={cancelModalOpen} setCancelModalOpen={setCancelModalOpen}
+        cancelReasonText={cancelReasonText} setCancelReasonText={setCancelReasonText}
+        confirmCancellation={confirmCancellation} isPending={changeStatus.isPending} />
 
       {/* ══════════════════════════════════════════════════════════════
           MOBILE  (< md)
@@ -1347,7 +1245,7 @@ export function TradeFileDetailPage() {
           right={writable && file.selling_price ? (
             <div className="flex items-center gap-2">
               {file.eta && !['completed','cancelled'].includes(file.status) && (
-                <button onClick={() => { setDelayEta(file.revised_eta ?? ''); setDelayNotes(file.delay_notes ?? ''); setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
+                <button onClick={() => { setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
                   <Bell className="h-3 w-3" /> {t('detail.btn.delay')}
                 </button>
               )}
@@ -1952,7 +1850,7 @@ export function TradeFileDetailPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   {writable && file.selling_price && file.eta && !['completed','cancelled'].includes(file.status) && (
-                    <button onClick={e => { e.stopPropagation(); setDelayEta(file.revised_eta ?? ''); setDelayNotes(file.delay_notes ?? ''); setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
+                    <button onClick={e => { e.stopPropagation(); setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
                       <Bell className="h-3 w-3" /> {t('detail.btn.delay')}
                     </button>
                   )}
@@ -2282,53 +2180,7 @@ export function TradeFileDetailPage() {
       </div>{/* end desktop two-panel */}
 
       {/* ── Note Delay Modal ─────────────────────────────────────────── */}
-      {delayOpen && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={() => setDelayOpen(false)} />
-          <div className="fixed inset-x-4 top-1/2 -translate-y-1/2 z-50 bg-white rounded-2xl shadow-2xl p-5 max-w-sm mx-auto">
-            <div className="text-[15px] font-bold text-gray-900 mb-1">{t('detail.delay.title')}</div>
-            {file.eta && (
-              <div className="text-[12px] text-gray-400 mb-4">
-                {t('detail.delay.originalEta', { date: fDate(file.eta) })}
-              </div>
-            )}
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{t('detail.delay.newEtaLabel')}</label>
-            <MonoDatePicker
-              value={delayEta}
-              onChange={v => setDelayEta(v)}
-              className="w-full mt-1 mb-3 h-10 bg-white border border-gray-200 rounded-xl px-3 text-[13px] text-gray-900 focus:outline-none flex items-center justify-between overflow-hidden hover:bg-gray-50 transition-colors"
-            />
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{t('detail.delay.reasonLabel')}</label>
-            <textarea
-              value={delayNotes}
-              onChange={e => setDelayNotes(e.target.value)}
-              className="w-full mt-1 mb-4 px-3 py-2.5 rounded-xl border border-gray-200 text-[13px] resize-none outline-none focus:border-blue-400"
-              rows={2}
-              placeholder={t('detail.delay.placeholder')}
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={() => setDelayOpen(false)}
-                className="flex-1 h-10 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-600"
-              >
-                {tc('btn.cancel')}
-              </button>
-              <button
-                onClick={() => {
-                  if (!delayEta) return;
-                  noteDelay.mutate({ id: file.id, revised_eta: delayEta, delay_notes: delayNotes || undefined });
-                  setDelayOpen(false);
-                }}
-                disabled={!delayEta || noteDelay.isPending}
-                className="flex-1 h-10 rounded-xl text-white text-[13px] font-semibold disabled:opacity-50"
-                style={{ background: accent }}
-              >
-                {t('detail.delay.saveBtn')}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      {delayOpen && <NoteDelayDialog file={file} accent={accent} onClose={() => setDelayOpen(false)} />}
 
       {/* Modals */}
       {batchOpen && (
@@ -2357,185 +2209,17 @@ export function TradeFileDetailPage() {
         creating={dropboxCreating}
       />
       {/* ── Alt Parti Belge Listesi Modal ───────────────────────────────────── */}
-      <Dialog open={batchDocsOpen} onOpenChange={setBatchDocsOpen}>
-        <DialogContent size="lg">
-          <DialogTitle className="sr-only">Alt Parti Belgeleri</DialogTitle>
-          <div className="sticky top-0 bg-white z-10 pb-3 border-b border-[#F4F2EE]">
-            <p className="text-[14px] font-bold text-gray-900">
-              {batchDocsType === 'invoice' ? 'Ticari Fatura' : 'Ambalaj Listesi'} — Alt Partiler
-            </p>
-            <p className="text-[11px] text-gray-400 mt-0.5">{file.customer?.name} · {file.file_no}</p>
-          </div>
-
-          <div className="mt-3 space-y-3">
-            {(file.batches ?? []).length === 0 && (
-              <p className="text-[12px] text-gray-400 text-center py-8">Alt parti bulunamadı</p>
-            )}
-            {(file.batches ?? []).map((batch) => {
-              const docs = batchDocsType === 'invoice'
-                ? (batch.invoices ?? []).filter(i => i.invoice_type === 'commercial')
-                : (batch.packing_lists ?? []);
-              return (
-                <div key={batch.id} className="bg-gray-50 rounded-xl overflow-hidden">
-                  {/* Batch başlık */}
-                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-200 px-2 py-0.5 rounded-md">{batch.file_no}</span>
-                      <span className="text-[10px] text-gray-400">{batch.tonnage_mt ? `${batch.tonnage_mt} ${tUnit}` : ''}</span>
-                    </div>
-                    <button
-                      onClick={() => navigate(`/files/${batch.id}`)}
-                      className="text-[10px] font-semibold text-gray-400 hover:text-gray-600 flex items-center gap-1"
-                    >
-                      <ExternalLink className="h-3 w-3" /> Dosyaya git
-                    </button>
-                  </div>
-                  {/* Belgeler */}
-                  {docs.length === 0 ? (
-                    <div className="px-4 py-3 text-[11px] text-gray-400 italic">Belge yok</div>
-                  ) : (
-                    <div className="divide-y divide-gray-100">
-                      {batchDocsType === 'invoice'
-                        ? (batch.invoices ?? []).filter(i => i.invoice_type === 'commercial').map(inv => (
-                          <div key={inv.id} className="flex items-center justify-between px-4 py-3">
-                            <div>
-                              <p className="text-[12px] font-semibold text-gray-800">{inv.invoice_no}</p>
-                              <p className="text-[10px] text-gray-400">{inv.invoice_date ? fDate(inv.invoice_date) : '—'}</p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {inv.total != null && (
-                                <span className="text-[12px] font-bold text-gray-900">
-                                  {fCurrency(inv.total, (inv.currency ?? 'USD') as 'USD' | 'EUR' | 'TRY' | 'AED')}
-                                </span>
-                              )}
-                              <span className={cn(
-                                'text-[10px] font-semibold px-2 py-0.5 rounded-full',
-                                inv.doc_status === 'approved'
-                                  ? 'bg-green-100 text-green-700'
-                                  : 'bg-amber-100 text-amber-700',
-                              )}>
-                                {inv.doc_status === 'approved' ? 'Onaylı' : 'Taslak'}
-                              </span>
-                            </div>
-                          </div>
-                        ))
-                        : (batch.packing_lists ?? []).map(pl => (
-                          <div key={pl.id} className="flex items-center justify-between px-4 py-3">
-                            <div>
-                              <p className="text-[12px] font-semibold text-gray-800">{pl.packing_list_no}</p>
-                              {pl.total_admt != null && (
-                                <p className="text-[10px] text-gray-400">{fN(pl.total_admt, 3)} {tUnit}</p>
-                              )}
-                            </div>
-                            <span className={cn(
-                              'text-[10px] font-semibold px-2 py-0.5 rounded-full',
-                              pl.doc_status === 'approved'
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-amber-100 text-amber-700',
-                            )}>
-                              {pl.doc_status === 'approved' ? 'Onaylı' : 'Taslak'}
-                            </span>
-                          </div>
-                        ))
-                      }
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Toplu belge: tüm partilerin toplamı (kaydedilmez, yazdır/PDF) */}
-          {(() => {
-            if ((file.batches ?? []).length === 0) return null;
-            const isInv = batchDocsType === 'invoice';
-            const res = isInv ? buildConsolidatedInvoice(file) : buildConsolidatedPackingList(file);
-            if (!res) return null;
-            if ('error' in res && res.error) {
-              return <p className="mt-3 text-[11px] text-red-600 bg-red-50 rounded-lg px-3 py-2">{res.error}</p>;
-            }
-            const ok = res as { doc: PackingList | Invoice; count: number; allApproved: boolean };
-            const pl = !isInv ? (ok.doc as PackingList) : null;
-            const inv = isInv ? (ok.doc as Invoice) : null;
-            return (
-              <div className="mt-3 rounded-xl border border-[#ECECEC] bg-gray-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Toplam · {ok.count} parti belgesi</p>
-                  <p className="text-[13px] font-extrabold text-gray-900 mt-0.5">
-                    {isInv
-                      ? <>{fN(inv!.quantity_admt, 3)} {tUnit} · {fCurrency(inv!.total, (inv!.currency ?? 'USD') as CurrencyCode)}</>
-                      : <>{fN(pl!.total_admt, 3)} {tUnit} · {pl!.packing_list_items?.length ?? 0} araç · {fN(pl!.total_gross_kg, 0)} kg</>}
-                  </p>
-                  {!ok.allApproved && <p className="text-[10px] text-amber-600 mt-0.5">Onaysız parti belgesi var — taslak olarak basılır</p>}
-                </div>
-                {settings && (
-                  <button
-                    onClick={() => isInv
-                      ? printInvoice(inv!, settings, defaultBank, !ok.allApproved)
-                      : printPackingList(pl!, settings, !ok.allApproved)}
-                    className="h-8 px-4 rounded-lg text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-sm hover:opacity-90"
-                    style={{ background: accent }}
-                  >
-                    <Printer className="h-3.5 w-3.5" /> Toplu {isInv ? 'Fatura' : 'Ambalaj Listesi'} · Yazdır / PDF
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-
-          <div className="flex justify-end pt-3 border-t border-gray-100 mt-2">
-            <button
-              onClick={() => setBatchDocsOpen(false)}
-              className="px-4 h-8 rounded-lg text-[12px] font-semibold text-gray-500 hover:bg-gray-100 transition-colors"
-            >
-              Kapat
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <BatchDocsDialog file={file} batchDocsOpen={batchDocsOpen} setBatchDocsOpen={setBatchDocsOpen} batchDocsType={batchDocsType}
+        tUnit={tUnit} settings={settings} defaultBank={defaultBank} accent={accent} />
 
       {/* ── Parti Seçici: Fatura hangi alt parti için? ──────────────────────── */}
-      <Dialog open={!!batchSelectorOpen} onOpenChange={(o) => { if (!o) setBatchSelectorOpen(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="text-[14px] font-bold text-gray-900">
-              {batchSelectorOpen === 'purchase' ? 'Satın Alma Faturası' : 'Hizmet Faturası'} — Parti Seç
-            </DialogTitle>
-            <p className="text-[11px] text-gray-400 mt-0.5">Fatura hangi alt parti için düzenlenecek?</p>
-          </DialogHeader>
-
-          <div className="mt-3 space-y-1.5">
-            {(file.batches ?? []).map(batch => (
-              <button
-                key={batch.id}
-                onClick={() => {
-                  const type = batchSelectorOpen;
-                  setSelectedBatchFileId(batch.id);
-                  setBatchSelectorOpen(null);
-                  if (type === 'purchase') setTimeout(() => setPurchaseInvOpen(true), 50);
-                  else setTimeout(() => setSvcInvOpen(true), 50);
-                }}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-xl hover:bg-gray-50 border border-gray-100 transition-colors text-left group"
-              >
-                <div>
-                  <p className="text-[13px] font-semibold text-gray-800">{batch.file_no}</p>
-                  <p className="text-[10px] text-gray-400">{batch.tonnage_mt ? `${batch.tonnage_mt} ${tUnit}` : ''} · {tc('status.' + batch.status)}</p>
-                </div>
-                <span className="text-[10px] font-mono text-gray-300 group-hover:text-gray-500">Seç →</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex justify-end pt-3 border-t border-gray-100 mt-2">
-            <button
-              onClick={() => setBatchSelectorOpen(null)}
-              className="px-4 h-8 rounded-lg text-[12px] font-semibold text-gray-500 hover:bg-gray-100 transition-colors"
-            >
-              İptal
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <BatchSelectorDialog file={file} batchSelectorOpen={batchSelectorOpen} setBatchSelectorOpen={setBatchSelectorOpen} tUnit={tUnit}
+        onSelect={(batchId, type) => {
+          setSelectedBatchFileId(batchId);
+          setBatchSelectorOpen(null);
+          if (type === 'purchase') setTimeout(() => setPurchaseInvOpen(true), 50);
+          else setTimeout(() => setSvcInvOpen(true), 50);
+        }} />
 
       <InvoiceModal open={invoiceOpen} onOpenChange={setInvoiceOpen} file={file} invoice={editInvoice} />
       <InvoiceModal open={saleInvoiceOpen} onOpenChange={setSaleInvoiceOpen} file={file} invoice={editSaleInvoice} invoiceType="sale" />
