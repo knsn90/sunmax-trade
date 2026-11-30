@@ -1,4 +1,6 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, useParams } from 'react-router-dom';
+import { LoadingSpinner } from '@/components/ui/shared';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { LoginPage } from '@/pages/LoginPage';
@@ -18,10 +20,12 @@ import {
 } from '@/pages/StubPages';
 import { DocumentsPage } from '@/pages/DocumentsPage';
 import { PriceListPage } from '@/pages/PriceListPage';
-import { StockPage } from '@/pages/StockPage';
 import { TenantManagementPage } from '@/pages/TenantManagementPage';
 import { ViewAsPage } from '@/pages/ViewAsPage';
 import { TrashPage } from '@/pages/TrashPage';
+
+// Stok sayfası ayrı paket (ana paket PWA önbellek sınırının altında kalsın)
+const StockPage = lazy(() => import('@/pages/StockPage').then(m => ({ default: m.StockPage })));
 
 function TradeFileDetailRoute() {
   const { id } = useParams();
@@ -65,7 +69,7 @@ export const router = createBrowserRouter([
       { path: 'contacts', element: <ContactsPage /> },
       { path: 'products', element: <ProductsPage /> },
       { path: 'price-list', element: <PriceListPage /> },
-      { path: 'stock', element: <StockPage /> },
+      { path: 'stock', element: <Suspense fallback={<LoadingSpinner />}><StockPage /></Suspense> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'trash',   element: <TrashPage /> },
       {

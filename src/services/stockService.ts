@@ -50,7 +50,7 @@ type PlateRow = {
   id: string; plate_no: string; replacement_plate: string | null; plate_status: string;
   warehouse_id: string | null; load_status: LoadStatus; loaded_date: string | null;
   reels: number; bales: number | null; gross_weight_kg: number; admt: number;
-  plan: { trade_file_id: string; file: { id: string; file_no: string; parent_file_id: string | null; deleted_at: string | null } | null } | null;
+  plan: { trade_file_id: string; file: { id: string; file_no: string; parent_file_id: string | null; product_id: string; deleted_at: string | null } | null } | null;
 };
 
 export const stockService = {
@@ -72,7 +72,7 @@ export const stockService = {
         .order('receipt_date', { ascending: true, nullsFirst: true })
         .order('part_name'),
       supabase.from('trade_files')
-        .select('id, file_no, file_date, status, tonnage_mt, warehouse_id, customer:customers!customer_id(name), product:products!product_id(name)')
+        .select('id, file_no, file_date, status, tonnage_mt, warehouse_id, product_id, customer:customers!customer_id(name), product:products!product_id(name)')
         .not('warehouse_id', 'is', null)
         .is('parent_file_id', null)
         .is('deleted_at', null)
@@ -80,19 +80,22 @@ export const stockService = {
         .order('file_date', { ascending: true })
         .order('file_no', { ascending: true }),
       supabase.from('transport_plates')
-        .select('id, plate_no, replacement_plate, plate_status, warehouse_id, load_status, loaded_date, reels, bales, gross_weight_kg, admt, plan:transport_plans!transport_plan_id(trade_file_id, file:trade_files!trade_file_id(id, file_no, parent_file_id, deleted_at))')
+        .select('id, plate_no, replacement_plate, plate_status, warehouse_id, load_status, loaded_date, reels, bales, gross_weight_kg, admt, plan:transport_plans!transport_plan_id(trade_file_id, file:trade_files!trade_file_id(id, file_no, parent_file_id, product_id, deleted_at))')
         .not('warehouse_id', 'is', null)
         .neq('plate_status', 'cancelled'),
     ]);
 
-    type OrderRow = { id: string; file_no: string; file_date: string; status: string; tonnage_mt: number; warehouse_id: string; customer: { name: string } | null; product: { name: string } | null };
+    type OrderRow = { id: string; file_no: string; file_date: string; status: string; tonnage_mt: number; warehouse_id: string; product_id: string; customer: { name: string } | null; product: { name: string } | null };
+
+    const orderRows = ok(orders) as unknown as OrderRow[];
+    const orderProduct = new Map(orderRows.map(o => [o.id, o.product_id]));
 
     return {
       warehouses: ok(warehouses) as Warehouse[],
       receipts: (ok(receipts) as unknown as StockReceipt[]).map(r => ({ ...r, admt: Number(r.admt), gross_weight_kg: Number(r.gross_weight_kg) })),
-      orders: (ok(orders) as unknown as OrderRow[]).map(o => ({
+      orders: orderRows.map(o => ({
         id: o.id, file_no: o.file_no, file_date: o.file_date, status: o.status,
-        tonnage_mt: Number(o.tonnage_mt) || 0, warehouse_id: o.warehouse_id,
+        tonnage_mt: Number(o.tonnage_mt) || 0, warehouse_id: o.warehouse_id, product_id: o.product_id,
         customer_name: o.customer?.name ?? '—', product_name: o.product?.name ?? '',
       })),
       plates: (ok(plates) as unknown as PlateRow[])
@@ -110,6 +113,8 @@ export const stockService = {
           file_id: p.plan!.file!.id,
           file_no: p.plan!.file!.file_no,
           order_id: p.plan!.file!.parent_file_id ?? p.plan!.file!.id,
+          // Ürün kök siparişten; sipariş listede yoksa satırın kendi dosyasından
+          product_id: orderProduct.get(p.plan!.file!.parent_file_id ?? p.plan!.file!.id) ?? p.plan!.file!.product_id,
         })),
     };
   },

@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Add01Icon, Delete02Icon, PackageIcon, TrainIcon, Alert02Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, Delete02Icon, PackageIcon, TrainIcon, FileExportIcon, PrinterIcon } from '@hugeicons/core-free-icons';
 import { cn } from '@/lib/utils';
 import { fN, fDate } from '@/lib/formatters';
 import { PRIMARY_ACTION } from '@/lib/colors';
@@ -13,11 +13,15 @@ import { LoadingSpinner } from '@/components/ui/shared';
 import { useAuth } from '@/hooks/useAuth';
 import { canWrite } from '@/lib/permissions';
 import { useProducts } from '@/hooks/useEntities';
+import { useSettings } from '@/hooks/useSettings';
+import { toast } from 'sonner';
+import { exportStockExcel, printWagonPlan } from '@/lib/stockReports';
+import { Sufficient } from '@/components/stock/Sufficient';
 import { useStockData, useCreateWarehouse, useCreateReceipt, useDeleteReceipt } from '@/hooks/useStock';
 import type { StockData } from '@/services/stockService';
 import {
-  summarizeWarehouse, orderProgress, admtPerUnit, allocate, planWagons, balesOf, zeroIfSmall,
-  LOAD_STATUS_META, BALES_PER_UNIT, UNITS_PER_WAGON, normPlate, type Qty,
+  summarizeWarehouse, buildProductView, productsInWarehouse, balesOf, zeroIfSmall,
+  LOAD_STATUS_META, BALES_PER_UNIT, UNITS_PER_WAGON, normPlate, type Qty, type ProductView, type Wagon,
 } from '@/lib/stock';
 
 type Tab = 'summary' | 'loads' | 'receipts' | 'wagons';
@@ -32,25 +36,39 @@ const kg = (t: number) => fN(t * 1000, 0);
 const TH = 'px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap';
 const TD = 'px-4 py-3 text-[12px] text-gray-600 whitespace-nowrap';
 
-/** Seçili deponun tüm türetilmiş verisi */
-function useWarehouseView(data: StockData | undefined, warehouseId: string | null) {
+export interface ProductEntry { id: string; name: string; pv: ProductView }
+
+/**
+ * Seçili depo + ürünün türetilmiş verisi. Stok depo + ürün bazında hesaplanır (farklı marka/tür
+ * stokları karışmaz). productId = 'all' → tüm ürünler: özet ürün ürün listelenir, toplamlar toplanır.
+ */
+function useWarehouseView(data: StockData | undefined, warehouseId: string | null, productId: string) {
   return useMemo(() => {
     if (!data || !warehouseId) return null;
-    const summary = summarizeWarehouse(warehouseId, data.receipts, data.plates);
-    const perUnit = admtPerUnit(summary.incoming);
-    const orders = data.orders.filter(o => o.warehouse_id === warehouseId);
-    const progress = orders.map(o => orderProgress(o, data.plates, perUnit));
-    const open = progress.filter(p => p.remaining.admt > 0);
-    const alloc = allocate(open, summary.total.admt);
-    const wagons = planWagons(open);
+    const names = new Map<string, string>();
+    data.receipts.forEach(r => r.product?.name && names.set(r.product_id, r.product.name));
+    data.orders.forEach(o => o.product_name && names.set(o.product_id, o.product_name));
+    const products: ProductEntry[] = productsInWarehouse(warehouseId, data.receipts, data.plates, data.orders)
+      .map(id => ({ id, name: names.get(id) ?? 'Ürün', pv: buildProductView(warehouseId, id, data.receipts, data.plates, data.orders) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+
+    const sel = productId === 'all' ? null : products.find(p => p.id === productId) ?? null;
+    const scope = sel ? [sel] : products;
+    const inScope = (pid: string) => scope.some(p => p.id === pid);
+
+    const summary = sel ? sel.pv.summary : summarizeWarehouse(warehouseId, data.receipts, data.plates);
+    const progress = scope.flatMap(p => p.pv.progress);
+    const alloc = new Map(scope.flatMap(p => [...p.pv.alloc]));
+    const wagonGroups = scope.map(p => ({ product: p.name, wagons: p.pv.wagons })).filter(g => g.wagons.length > 0);
     const plates = data.plates
-      .filter(p => p.warehouse_id === warehouseId)
+      .filter(p => p.warehouse_id === warehouseId && inScope(p.product_id))
       .sort((a, b) => (b.loaded_date ?? '').localeCompare(a.loaded_date ?? '') || a.file_no.localeCompare(b.file_no));
-    const receipts = data.receipts.filter(r => r.warehouse_id === warehouseId);
-    const totalNeed = open.reduce((s, p) => s + p.remaining.admt, 0);
-    const totalNeedUnits = open.reduce((s, p) => s + p.remaining.units, 0);
-    return { summary, perUnit, progress, alloc, wagons, plates, receipts, totalNeed, totalNeedUnits };
-  }, [data, warehouseId]);
+    const receipts = data.receipts.filter(r => r.warehouse_id === warehouseId && inScope(r.product_id));
+    const totalNeed = scope.reduce((t, p) => t + p.pv.totalNeed, 0);
+    const totalNeedUnits = scope.reduce((t, p) => t + p.pv.totalNeedUnits, 0);
+    const productName = (pid: string) => names.get(pid) ?? '';
+    return { products, selected: sel, summary, progress, alloc, wagonGroups, plates, receipts, totalNeed, totalNeedUnits, productName };
+  }, [data, warehouseId, productId]);
 }
 
 export function StockPage() {
@@ -59,8 +77,15 @@ export function StockPage() {
   const writable = canWrite(profile?.role);
   const [tab, setTab] = useState<Tab>('summary');
   const [whPick, setWhPick] = useState<string | null>(null);
+  const [productPick, setProductPick] = useState<string | null>(null);
   const warehouseId = whPick ?? data?.warehouses[0]?.id ?? null;
-  const view = useWarehouseView(data, warehouseId);
+  // Varsayılan: depoda tek ürün varsa o, birden fazlaysa ilki; "Tümü" ayrıca seçilebilir
+  const firstProduct = useWarehouseView(data, warehouseId, 'all')?.products[0]?.id ?? 'all';
+  const productId = productPick ?? firstProduct;
+  const view = useWarehouseView(data, warehouseId, productId);
+  const warehouseName = data?.warehouses.find(w => w.id === warehouseId)?.name ?? '';
+  const { data: settings } = useSettings();
+  const companyName = settings?.company_name ?? '';
 
   if (isLoading) return <LoadingSpinner />;
   if (error) {
@@ -82,13 +107,30 @@ export function StockPage() {
             Depo bazında gelen, yüklenen, beklemede ve kalan · 1 unit = {BALES_PER_UNIT} balya · 1 vagon = {UNITS_PER_WAGON} unit
           </p>
         </div>
-        <WarehousePicker data={data} value={warehouseId} onChange={setWhPick} writable={writable} />
+        <WarehousePicker data={data} value={warehouseId} onChange={id => { setWhPick(id); setProductPick(null); }} writable={writable} />
       </div>
 
       {!warehouseId ? (
         <Empty title="Henüz depo yok" sub="Sağ üstten bir depo ekleyerek başlayın." />
       ) : (
         <>
+          {/* Ürün seçimi: stok depo + ürün bazında */}
+          {view && view.products.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Ürün</span>
+              <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl overflow-x-auto scrollbar-none max-w-full">
+                {[...view.products.map(p => ({ id: p.id, name: p.name })), ...(view.products.length > 1 ? [{ id: 'all', name: 'Tümü' }] : [])].map(p => (
+                  <button key={p.id} onClick={() => setProductPick(p.id)}
+                    className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
+                      p.id === productId ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl overflow-x-auto scrollbar-none w-fit max-w-full">
             {TABS.map(t => (
               <button key={t.key} onClick={() => setTab(t.key)}
@@ -98,10 +140,23 @@ export function StockPage() {
               </button>
             ))}
           </div>
+            {view && (
+              <div className="flex gap-2">
+                <button onClick={() => exportStockExcel(view, warehouseName).catch(() => toast.error('Excel hazırlanamadı'))}
+                  className="h-9 px-4 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold flex items-center gap-1.5 hover:bg-gray-50 shadow-sm">
+                  <HugeiconsIcon icon={FileExportIcon} size={14} /> Excel'e aktar
+                </button>
+                <button onClick={() => printWagonPlan(view, warehouseName, companyName)}
+                  className="h-9 px-4 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold flex items-center gap-1.5 hover:bg-gray-50 shadow-sm">
+                  <HugeiconsIcon icon={PrinterIcon} size={14} /> Vagon planı PDF
+                </button>
+              </div>
+            )}
+          </div>
 
           {view && tab === 'summary' && <SummaryTab view={view} />}
           {view && tab === 'loads' && <LoadsTab view={view} />}
-          {view && tab === 'receipts' && <ReceiptsTab view={view} warehouseId={warehouseId} writable={writable} />}
+          {view && tab === 'receipts' && <ReceiptsTab key={productId} view={view} warehouseId={warehouseId} writable={writable} />}
           {view && tab === 'wagons' && <WagonsTab view={view} />}
         </>
       )}
@@ -109,7 +164,8 @@ export function StockPage() {
   );
 }
 
-type View = NonNullable<ReturnType<typeof useWarehouseView>>;
+export type StockView = NonNullable<ReturnType<typeof useWarehouseView>>;
+type View = StockView;
 
 // ── Depo seçimi / ekleme ──────────────────────────────────────────────────────
 function WarehousePicker({ data, value, onChange, writable }: {
@@ -170,6 +226,43 @@ function Kpi({ label, q, tone }: { label: string; q: Qty; tone?: string }) {
   );
 }
 
+/** Tümü modunda ürün ürün stok tablosu — her ürün kendi talebiyle karşılaştırılır */
+function ProductOverview({ view }: { view: View }) {
+  return (
+    <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-gray-100">
+              {['Ürün', 'Gelen (kg)', 'Yüklenen (kg)', 'Beklemede (kg)', 'Depoda kalan (kg)', 'Toplam stok (kg)', 'Kalan talep (kg)', 'Fark (kg)'].map((h, i) => (
+                <th key={h} className={cn(TH, i === 0 ? 'text-left' : 'text-right')}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.products.map((p, i) => {
+              const s = p.pv.summary;
+              const diff = zeroIfSmall(s.total.admt - p.pv.totalNeed);
+              return (
+                <tr key={p.id} className={cn('border-b border-gray-50', i % 2 === 1 && 'bg-gray-50/40')}>
+                  <td className="px-4 py-3 text-[13px] font-semibold text-gray-900 whitespace-nowrap">{p.name}</td>
+                  <td className={cn(TD, 'text-right')}>{kg(s.incoming.admt)}</td>
+                  <td className={cn(TD, 'text-right')}>{kg(s.loaded.admt)}</td>
+                  <td className={cn(TD, 'text-right')}>{kg(s.pending.admt)}</td>
+                  <td className={cn(TD, 'text-right')}>{kg(s.remaining.admt)}</td>
+                  <td className={cn(TD, 'text-right font-bold text-gray-900')}>{kg(s.total.admt)}</td>
+                  <td className={cn(TD, 'text-right')}>{kg(p.pv.totalNeed)}</td>
+                  <td className={cn(TD, 'text-right font-bold', diff < 0 ? 'text-amber-700' : diff > 0 ? 'text-green-700' : 'text-gray-900')}>{kg(diff)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function SummaryTab({ view }: { view: View }) {
   const navigate = useNavigate();
   const { summary: s, progress, alloc, totalNeed, totalNeedUnits } = view;
@@ -189,12 +282,16 @@ function SummaryTab({ view }: { view: View }) {
         <Kpi label="Toplam stok" q={s.total} tone="text-[#1e3a8a]" />
       </div>
 
+      {!view.selected && view.products.length > 1 && <ProductOverview view={view} />}
+
+      {view.selected && (
       <div className={cn('rounded-2xl px-5 py-3 text-[12px] flex flex-wrap gap-x-6 gap-y-1 items-center border',
         diff < 0 ? 'bg-amber-50 border-amber-100 text-amber-800' : 'bg-white border-gray-100 text-gray-600 shadow-sm')}>
         <span>Toplam kalan talep: <b className="text-gray-900">{kg(totalNeed)} kg</b> ({fN(totalNeedUnits, 0)} unit)</span>
         <span>Toplam stok: <b className="text-gray-900">{kg(s.total.admt)} kg</b> ({fN(s.total.units, 0)} unit)</span>
         <span>Fark (stok − talep): <b className={diff < 0 ? 'text-amber-700' : diff > 0 ? 'text-green-700' : 'text-gray-900'}>{kg(diff)} kg</b></span>
       </div>
+      )}
 
       <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -223,7 +320,7 @@ function SummaryTab({ view }: { view: View }) {
                     className={cn('border-b border-gray-50 hover:bg-gray-50/60 cursor-pointer transition-colors', i % 2 === 1 && 'bg-gray-50/40')}>
                     <td className="px-4 py-3">
                       <div className="text-[13px] font-semibold text-gray-900">{p.order.customer_name}</div>
-                      <div className="text-[10px] font-mono text-gray-400">{p.order.file_no}</div>
+                      <div className="text-[10px] font-mono text-gray-400">{p.order.file_no}{!view.selected && ` · ${view.productName(p.order.product_id)}`}</div>
                     </td>
                     <td className={cn(TD, 'text-right')}>{fN(p.demand.units, 0)}</td>
                     <td className={cn(TD, 'text-right')}>{kg(p.demand.admt)}</td>
@@ -259,19 +356,6 @@ function SummaryTab({ view }: { view: View }) {
         Talep/kalan unit, kalan ADMT'nin unit başına ortalama ADMT'ye bölünmesiyle tahmin edilir. Beklemede yük kalanı düşürmez; 1.000 kg altı kalan 0 sayılır.
       </p>
     </div>
-  );
-}
-
-export function Sufficient({ remaining, shortage }: { remaining: number; shortage: number }) {
-  if (remaining <= 0) return <span className="text-[10px] font-semibold text-gray-400">Tamamlandı</span>;
-  return shortage > 0 ? (
-    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700">
-      <HugeiconsIcon icon={Alert02Icon} size={12} /> {kg(shortage)} kg eksik
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700">
-      <HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} /> Yeterli
-    </span>
   );
 }
 
@@ -356,7 +440,7 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
   const { data: products = [] } = useProducts();
   const create = useCreateReceipt();
   const del = useDeleteReceipt();
-  const empty = { product_id: '', part_name: '', receipt_date: '', units: '', bales: '', gross: '', admt: '' };
+  const empty = { product_id: view.selected?.id ?? '', part_name: '', receipt_date: '', units: '', bales: '', gross: '', admt: '' };
   const [f, setF] = useState(empty);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(s => ({ ...s, [k]: e.target.value }));
 
@@ -454,16 +538,13 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
 
 // ── Vagon planı ───────────────────────────────────────────────────────────────
 function WagonsTab({ view }: { view: View }) {
-  const { wagons } = view;
   const planned = view.plates.filter(p => p.load_status === 'planned');
-  const units = wagons.reduce((s, w) => s + w.units, 0);
-  const admt = wagons.reduce((s, w) => s + w.slices.reduce((a, x) => a + x.admt, 0), 0);
 
   return (
     <div className="space-y-4">
       <p className="text-[12px] text-gray-500">
-        Kalan siparişler sırayla {UNITS_PER_WAGON}'lük vagonlara bölünür. Bir siparişin son vagonu dolmazsa sonraki siparişle paylaşılır (ortak vagon).
-        Vagon no'su girilmiş "Planlandı" satırlar ayrıca listelenir ve plandan düşülür.
+        Kalan siparişler ürün ürün, sırayla {UNITS_PER_WAGON}'lük vagonlara bölünür. Bir siparişin son vagonu dolmazsa aynı üründeki
+        sonraki siparişle paylaşılır (ortak vagon); farklı ürünler aynı vagona konmaz. Vagon no'su girilmiş "Planlandı" satırlar ayrıca listelenir ve plandan düşülür.
       </p>
 
       {planned.length > 0 && (
@@ -483,57 +564,70 @@ function WagonsTab({ view }: { view: View }) {
         </div>
       )}
 
-      <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-100">
-                <th className={cn(TH, 'text-left w-16')}>Vagon #</th>
-                <th className={cn(TH, 'text-left')}>Müşteri / Sipariş</th>
-                <th className={cn(TH, 'text-right')}>Unit</th>
-                <th className={cn(TH, 'text-right')}>ADMT (kg, tahmini)</th>
-                <th className={cn(TH, 'text-left')}>Not</th>
-              </tr>
-            </thead>
-            <tbody>
-              {wagons.length === 0 && <tr><td colSpan={5}><Empty title="Planlanacak kalan yok" sub="Tüm siparişler yüklenmiş veya vagonları belli." icon={TrainIcon} /></td></tr>}
-              {wagons.map(w => w.slices.map((s, j) => (
-                <tr key={`${w.no}-${j}`} className={cn('border-b border-gray-50', w.shared && 'bg-violet-50/40')}>
-                  {j === 0 && (
-                    <td rowSpan={w.slices.length} className="px-4 py-3 text-[13px] font-black text-gray-900 align-top">{w.no}</td>
-                  )}
-                  <td className="px-4 py-3">
-                    <div className="text-[13px] font-semibold text-gray-900">{s.customer_name}</div>
-                    <div className="text-[10px] font-mono text-gray-400">{s.file_no}</div>
-                  </td>
-                  <td className={cn(TD, 'text-right font-semibold text-gray-900')}>{s.units}</td>
-                  <td className={cn(TD, 'text-right')}>{kg(s.admt)}</td>
-                  <td className={TD}>
-                    {w.shared
-                      ? <span className="text-[10px] font-semibold text-violet-700">Ortak vagon ({j + 1}/{w.slices.length}) · toplam {w.units} unit</span>
-                      : w.units < UNITS_PER_WAGON
-                        ? <span className="text-[10px] font-semibold text-amber-700">Eksik dolu ({w.units}/{UNITS_PER_WAGON})</span>
-                        : null}
-                  </td>
-                </tr>
-              )))}
-            </tbody>
-            {wagons.length > 0 && (
-              <tfoot>
-                <tr className="bg-gray-50/70 text-[12px] font-bold text-gray-900">
-                  <td className="px-4 py-3">Toplam</td>
-                  <td className="px-4 py-3">{wagons.length} vagon · {wagons.filter(w => w.shared).length} ortak</td>
-                  <td className="px-4 py-3 text-right">{units}</td>
-                  <td className="px-4 py-3 text-right">{kg(admt)}</td>
-                  <td />
-                </tr>
-              </tfoot>
-            )}
-          </table>
+      {view.wagonGroups.length === 0 && (
+        <div className="bg-white rounded-2xl shadow-sm"><Empty title="Planlanacak kalan yok" sub="Tüm siparişler yüklenmiş veya vagonları belli." icon={TrainIcon} /></div>
+      )}
+      {view.wagonGroups.map(g => <WagonTable key={g.product} title={view.wagonGroups.length > 1 || !view.selected ? g.product : undefined} wagons={g.wagons} />)}
+    </div>
+  );
+}
+
+function WagonTable({ title, wagons }: { title?: string; wagons: Wagon[] }) {
+  const units = wagons.reduce((s, w) => s + w.units, 0);
+  const admt = wagons.reduce((s, w) => s + w.slices.reduce((a, x) => a + x.admt, 0), 0);
+  return (
+    <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+      {title && (
+        <div className="px-5 py-3.5 border-b border-gray-50 bg-gray-50/60">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{title}</span>
         </div>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-gray-100">
+              <th className={cn(TH, 'text-left w-16')}>Vagon #</th>
+              <th className={cn(TH, 'text-left')}>Müşteri / Sipariş</th>
+              <th className={cn(TH, 'text-right')}>Unit</th>
+              <th className={cn(TH, 'text-right')}>ADMT (kg, tahmini)</th>
+              <th className={cn(TH, 'text-left')}>Not</th>
+            </tr>
+          </thead>
+          <tbody>
+            {wagons.map(w => w.slices.map((s, j) => (
+              <tr key={`${w.no}-${j}`} className={cn('border-b border-gray-50', w.shared && 'bg-violet-50/40')}>
+                {j === 0 && (
+                  <td rowSpan={w.slices.length} className="px-4 py-3 text-[13px] font-black text-gray-900 align-top">{w.no}</td>
+                )}
+                <td className="px-4 py-3">
+                  <div className="text-[13px] font-semibold text-gray-900">{s.customer_name}</div>
+                  <div className="text-[10px] font-mono text-gray-400">{s.file_no}</div>
+                </td>
+                <td className={cn(TD, 'text-right font-semibold text-gray-900')}>{s.units}</td>
+                <td className={cn(TD, 'text-right')}>{kg(s.admt)}</td>
+                <td className={TD}>{wagonNote(w, j)}</td>
+              </tr>
+            )))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-gray-50/70 text-[12px] font-bold text-gray-900">
+              <td className="px-4 py-3">Toplam</td>
+              <td className="px-4 py-3">{wagons.length} vagon · {wagons.filter(w => w.shared).length} ortak</td>
+              <td className="px-4 py-3 text-right">{units}</td>
+              <td className="px-4 py-3 text-right">{kg(admt)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </div>
   );
+}
+
+function wagonNote(w: Wagon, j: number) {
+  if (w.shared) return <span className="text-[10px] font-semibold text-violet-700">Ortak vagon ({j + 1}/{w.slices.length}) · toplam {w.units} unit</span>;
+  if (w.units < UNITS_PER_WAGON) return <span className="text-[10px] font-semibold text-amber-700">Eksik dolu ({w.units}/{UNITS_PER_WAGON})</span>;
+  return null;
 }
 
 function Empty({ title, sub, icon = PackageIcon }: { title: string; sub: string; icon?: typeof PackageIcon }) {

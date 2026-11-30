@@ -6,11 +6,14 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { WarehouseIcon } from '@hugeicons/core-free-icons';
+import { WarehouseIcon, PrinterIcon, FileExportIcon } from '@hugeicons/core-free-icons';
 import { fN } from '@/lib/formatters';
 import { useOrderWarehouseId, useStockData, useWarehouses, useSetOrderWarehouse } from '@/hooks/useStock';
-import { summarizeWarehouse, orderProgress, admtPerUnit, allocate } from '@/lib/stock';
-import { Sufficient } from '@/pages/StockPage';
+import { buildProductView } from '@/lib/stock';
+import { useSettings } from '@/hooks/useSettings';
+import { toast } from 'sonner';
+import type { OrderStatementInput } from '@/lib/stockReports';
+import { Sufficient } from '@/components/stock/Sufficient';
 
 const kg = (t: number) => fN(t * 1000, 0);
 
@@ -20,15 +23,27 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
   const { data } = useStockData(!!warehouseId);
   const setWh = useSetOrderWarehouse();
 
+  const { data: settings } = useSettings();
+
+  // Stok depo + ürün bazında: sipariş yalnızca kendi ürününün stoğuyla karşılaştırılır
   const view = useMemo(() => {
     if (!data || !warehouseId) return null;
-    const summary = summarizeWarehouse(warehouseId, data.receipts, data.plates);
-    const perUnit = admtPerUnit(summary.incoming);
-    const progress = data.orders.filter(o => o.warehouse_id === warehouseId).map(o => orderProgress(o, data.plates, perUnit));
-    const mine = progress.find(p => p.order.id === fileId);
-    const alloc = allocate(progress.filter(p => p.remaining.admt > 0), summary.total.admt);
-    return { summary, mine, suff: alloc.get(fileId) };
+    const order = data.orders.find(o => o.id === fileId);
+    if (!order) return null;
+    const pv = buildProductView(warehouseId, order.product_id, data.receipts, data.plates, data.orders);
+    const mine = pv.progress.find(p => p.order.id === fileId);
+    return { summary: pv.summary, mine, suff: pv.alloc.get(fileId), order, plates: data.plates.filter(p => p.order_id === fileId) };
   }, [data, warehouseId, fileId]);
+
+  const report = (): OrderStatementInput | null => view?.mine ? {
+    progress: view.mine,
+    plates: view.plates,
+    productName: view.order.product_name,
+    warehouseName: warehouses.find(w => w.id === warehouseId)?.name ?? '',
+    companyName: settings?.company_name ?? '',
+    stockTotal: view.summary.total,
+    shortage: view.suff?.shortage ?? 0,
+  } : null;
 
   if (isError || isLoading) return null;
   if (!warehouseId && (!writable || warehouses.length === 0)) return null;
@@ -39,7 +54,7 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
     { label: 'Yüklenen', value: `${fN(m.loaded.units, 0)} unit · ${kg(m.loaded.admt)} kg` },
     ...(m.pending.units > 0 ? [{ label: 'Beklemede', value: `${fN(m.pending.units, 0)} unit · ${kg(m.pending.admt)} kg` }] : []),
     { label: 'Kalan', value: `${fN(m.remaining.units, 0)} unit · ${kg(m.remaining.admt)} kg`, strong: true },
-    { label: 'Depoda toplam stok', value: `${fN(view!.summary.total.units, 0)} unit · ${kg(view!.summary.total.admt)} kg` },
+    { label: `Depoda toplam stok${view!.order.product_name ? ` (${view!.order.product_name})` : ''}`, value: `${fN(view!.summary.total.units, 0)} unit · ${kg(view!.summary.total.admt)} kg` },
   ] : [];
 
   return (
@@ -77,6 +92,22 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
           <div className="flex justify-between items-center py-2">
             <span className="text-[12px] text-gray-500">Stok yeterli mi?</span>
             <Sufficient remaining={m.remaining.admt} shortage={view?.suff?.shortage ?? 0} />
+          </div>
+          <div className="flex justify-end gap-2 pt-1 pb-2">
+            <button onClick={() => { const r = report(); if (!r) return;
+              // Pencere tıklama anında açılır; rapor kodu sonra yüklenir (Safari açılır pencere engeli)
+              const win = window.open('', '_blank', 'width=1010,height=860');
+              import('@/lib/stockReports').then(m => m.printOrderStatement(r, win))
+                .catch(() => { win?.close(); toast.error('Döküm hazırlanamadı'); }); }}
+              className="h-8 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700 flex items-center gap-1.5">
+              <HugeiconsIcon icon={PrinterIcon} size={13} /> Yükleme dökümü PDF
+            </button>
+            <button onClick={() => { const r = report(); if (!r) return;
+              import('@/lib/stockReports').then(m => m.exportOrderStatementExcel(r))
+                .catch(() => toast.error('Excel hazırlanamadı')); }}
+              className="h-8 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700 flex items-center gap-1.5">
+              <HugeiconsIcon icon={FileExportIcon} size={13} /> Excel
+            </button>
           </div>
         </div>
       )}

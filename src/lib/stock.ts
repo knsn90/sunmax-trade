@@ -43,6 +43,7 @@ export const balesOf = (units: number, bales: number | null | undefined): number
 
 export interface ReceiptLike {
   warehouse_id: string;
+  product_id: string;
   units: number;
   bales: number | null;
   gross_weight_kg: number;
@@ -64,6 +65,8 @@ export interface StockPlate {
   file_no: string;
   /** Kök sipariş (parti ise ana dosya) */
   order_id: string;
+  /** Ürün (kök siparişin ürünü) — stok depo + ürün bazında tutulur */
+  product_id: string;
 }
 
 const qtyOfReceipt = (r: ReceiptLike): Qty => ({
@@ -93,9 +96,11 @@ export interface WarehouseSummary {
   total: Qty;
 }
 
-export function summarizeWarehouse(warehouseId: string, receipts: ReceiptLike[], plates: StockPlate[]): WarehouseSummary {
-  const incoming = sumBy(receipts.filter(r => r.warehouse_id === warehouseId), qtyOfReceipt);
-  const mine = plates.filter(p => p.warehouse_id === warehouseId);
+/** Depo özeti; productId verilirse yalnızca o ürün (farklı marka/tür stokları karışmaz). */
+export function summarizeWarehouse(warehouseId: string, receipts: ReceiptLike[], plates: StockPlate[], productId?: string): WarehouseSummary {
+  const ok = (w: string | null, p: string) => w === warehouseId && (!productId || p === productId);
+  const incoming = sumBy(receipts.filter(r => ok(r.warehouse_id, r.product_id)), qtyOfReceipt);
+  const mine = plates.filter(p => ok(p.warehouse_id, p.product_id));
   const loaded = sumBy(mine.filter(p => p.load_status === 'loaded'), qtyOfPlate);
   const pending = sumBy(mine.filter(p => p.load_status === 'pending'), qtyOfPlate);
   const planned = sumBy(mine.filter(p => p.load_status === 'planned'), qtyOfPlate);
@@ -115,6 +120,7 @@ export interface OrderLike {
   customer_name: string;
   tonnage_mt: number;
   warehouse_id: string | null;
+  product_id: string;
   file_date?: string | null;
 }
 
@@ -211,6 +217,49 @@ export function planWagons(progress: OrderProgress[]): Wagon[] {
   }
   for (const w of wagons) w.shared = w.slices.length > 1;
   return wagons;
+}
+
+export interface ProductView {
+  product_id: string;
+  summary: WarehouseSummary;
+  perUnit: number;
+  progress: OrderProgress[];
+  alloc: Map<string, Sufficiency>;
+  wagons: Wagon[];
+  totalNeed: number;
+  totalNeedUnits: number;
+}
+
+/**
+ * Bir depo + ürün için tüm türetilmiş veri. Siparişler yalnızca kendi ürününün stoğuyla
+ * karşılaştırılır; unit başına ADMT o ürünün kendi ortalamasıdır; vagon planı ürün içinde kurulur.
+ */
+export function buildProductView(
+  warehouseId: string, productId: string,
+  receipts: ReceiptLike[], plates: StockPlate[], orders: OrderLike[],
+): ProductView {
+  const summary = summarizeWarehouse(warehouseId, receipts, plates, productId);
+  const perUnit = admtPerUnit(summary.incoming) || admtPerUnit(add(summary.loaded, summary.pending));
+  const progress = orders
+    .filter(o => o.warehouse_id === warehouseId && o.product_id === productId)
+    .map(o => orderProgress(o, plates, perUnit));
+  const open = progress.filter(p => p.remaining.admt > 0);
+  return {
+    product_id: productId, summary, perUnit, progress,
+    alloc: allocate(open, summary.total.admt),
+    wagons: planWagons(open),
+    totalNeed: open.reduce((s, p) => s + p.remaining.admt, 0),
+    totalNeedUnits: open.reduce((s, p) => s + p.remaining.units, 0),
+  };
+}
+
+/** Depoda görünen ürünler (giriş, yükleme veya bağlı sipariş) */
+export function productsInWarehouse(warehouseId: string, receipts: ReceiptLike[], plates: StockPlate[], orders: OrderLike[]): string[] {
+  const ids = new Set<string>();
+  receipts.forEach(r => r.warehouse_id === warehouseId && ids.add(r.product_id));
+  plates.forEach(p => p.warehouse_id === warehouseId && ids.add(p.product_id));
+  orders.forEach(o => o.warehouse_id === warehouseId && ids.add(o.product_id));
+  return [...ids];
 }
 
 /** Vagon/plaka no karşılaştırması için normalize (boşluk yok, büyük harf) */
