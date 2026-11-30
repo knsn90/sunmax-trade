@@ -10,6 +10,42 @@
 
 export const BALES_PER_UNIT = 8;
 export const UNITS_PER_WAGON = 24;
+
+/**
+ * Depo bazında vagon kapasitesi: plan sırasıyla önce `groups` doldurulur
+ * (ör. 4 vagon × 24, ardından 6 vagon × 22), sonraki tüm vagonlar `units` unit alır.
+ * Vagon tipi değiştikçe gruplar ekranda eklenir / silinir.
+ */
+export interface WagonGroup { count: number; units: number }
+export interface WagonCapacity { units: number; groups: WagonGroup[] }
+export const DEFAULT_WAGON_CAPACITY: WagonCapacity = { units: UNITS_PER_WAGON, groups: [] };
+
+/** n. vagonun (1 tabanlı) kapasitesi */
+export function wagonCapacityAt(c: WagonCapacity, no: number): number {
+  let upTo = 0;
+  for (const g of c.groups) {
+    upTo += g.count;
+    if (no <= upTo) return g.units;
+  }
+  return c.units;
+}
+
+/** Kapasite kuralının kısa metni: "24 unit" veya "4 vagon × 24, 6 vagon × 22, sonrası 20 unit" */
+export function capacityText(c: WagonCapacity): string {
+  if (c.groups.length === 0) return `${c.units} unit`;
+  return `${c.groups.map(g => `${g.count} vagon × ${g.units}`).join(', ')}, sonrası ${c.units} unit`;
+}
+
+/** Depo kaydından kapasite (alanlar yoksa veya bozuksa varsayılan) */
+export function capacityOf(w?: { wagon_units?: number | null; wagon_groups?: unknown } | null): WagonCapacity {
+  const groups = Array.isArray(w?.wagon_groups)
+    ? (w!.wagon_groups as { count?: unknown; units?: unknown }[])
+      .map(g => ({ count: Math.round(Number(g?.count) || 0), units: Math.round(Number(g?.units) || 0) }))
+      .filter(g => g.count > 0 && g.units > 0)
+    : [];
+  return { units: w?.wagon_units || UNITS_PER_WAGON, groups };
+}
+
 /** Sipariş kalanı bu değerin (ton) altındaysa 0 kabul edilir — 1000 kg. */
 export const ZERO_TOLERANCE_T = 1;
 
@@ -154,6 +190,34 @@ export function orderProgress(order: OrderLike, plates: StockPlate[], fallbackAd
   };
 }
 
+/**
+ * Kalan unit'leri depodaki gerçek stoktan türetir. Sipariş talebi ton olarak girildiği için unit sayısı
+ * tahmindir; belirleyici olan depoya gelmiş stoktur. Bu yüzden:
+ *  - unit başına ağırlık = depoda kalan stoğun ortalaması (toplam stok ADMT / unit),
+ *  - talep stokla eşleşiyorsa (|fark| < 1 t) siparişlerin kalan unit toplamı tam olarak stok unit'ine eşitlenir,
+ *  - yuvarlama farkı en büyük kesirli kalana göre dağıtılır (toplam bozulmaz).
+ */
+export function fitUnitsToStock(open: OrderProgress[], stock: Qty): OrderProgress[] {
+  if (open.length === 0 || stock.units <= 0 || stock.admt <= 0) return open;
+  const perUnit = stock.admt / stock.units;
+  const need = open.reduce((t, p) => t + p.remaining.admt, 0);
+  const raw = open.map(p => p.remaining.admt / perUnit);
+  const target = zeroIfSmall(need - stock.admt) === 0 ? stock.units : Math.round(raw.reduce((a, b) => a + b, 0));
+  const units = raw.map(Math.floor);
+  let left = target - units.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac);
+  for (let k = 0; left > 0; k = (k + 1) % order.length, left--) units[order[k].i]++;
+  for (let k = order.length - 1; left < 0; k = (k - 1 + order.length) % order.length) {
+    if (units[order[k].i] > 0) { units[order[k].i]--; left++; }
+  }
+  return open.map((p, i) => ({
+    ...p,
+    admtPerUnit: perUnit,
+    remaining: { ...p.remaining, units: units[i] },
+    demand: { ...p.demand, units: p.loaded.units + units[i] },
+  }));
+}
+
 export interface Sufficiency {
   /** Bu sipariş dahil, sıradaki siparişlerin toplam kalanı (ton) */
   cumulativeNeed: number;
@@ -189,24 +253,28 @@ export interface Wagon {
   no: number;
   slices: WagonSlice[];
   units: number;
+  /** Bu vagonun kapasitesi (unit) */
+  capacity: number;
   shared: boolean;
 }
 
 /**
- * Kalan siparişleri sırayla 24 unit'lik vagonlara böler. Bir siparişin son vagonu doluysa
- * sonraki siparişle paylaşılır (ortak vagon). Planlanmış (vagon no'su olan) unit'ler düşülür.
+ * Kalan siparişleri sırayla vagonlara böler (kapasite depo kuralından: ilk N vagon farklı olabilir).
+ * Bir siparişin son vagonu dolmazsa sonraki siparişle paylaşılır (ortak vagon).
+ * Planlanmış (vagon no'su olan) unit'ler düşülür.
  */
-export function planWagons(progress: OrderProgress[]): Wagon[] {
+export function planWagons(progress: OrderProgress[], cap: WagonCapacity = DEFAULT_WAGON_CAPACITY): Wagon[] {
   const wagons: Wagon[] = [];
   let cur: Wagon | null = null;
   for (const p of progress) {
     let left = Math.max(0, p.remaining.units - p.planned.units);
     while (left > 0) {
-      if (!cur || cur.units >= UNITS_PER_WAGON) {
-        cur = { no: wagons.length + 1, slices: [], units: 0, shared: false };
+      if (!cur || cur.units >= cur.capacity) {
+        const no = wagons.length + 1;
+        cur = { no, slices: [], units: 0, capacity: wagonCapacityAt(cap, no), shared: false };
         wagons.push(cur);
       }
-      const take = Math.min(left, UNITS_PER_WAGON - cur.units);
+      const take = Math.min(left, cur.capacity - cur.units);
       cur.slices.push({
         order_id: p.order.id, file_no: p.order.file_no, customer_name: p.order.customer_name,
         units: take, admt: take * p.admtPerUnit,
@@ -231,23 +299,54 @@ export interface ProductView {
 }
 
 /**
+ * Stok dağıtım sırası: önce depoda elle belirlenen sıra (`sequence`, sipariş id listesi),
+ * listede olmayanlar sonra — dosya tarihi, sonra dosya no sırasıyla.
+ */
+export function sortBySequence<T extends Pick<OrderLike, 'id' | 'file_no' | 'file_date'>>(orders: T[], sequence: readonly string[] = []): T[] {
+  const rank = new Map(sequence.map((id, i) => [id, i]));
+  const r = (o: T) => rank.get(o.id) ?? Number.MAX_SAFE_INTEGER;
+  return [...orders].sort((a, b) =>
+    r(a) - r(b)
+    || (a.file_date ?? '').localeCompare(b.file_date ?? '')
+    || a.file_no.localeCompare(b.file_no));
+}
+
+/**
+ * Görünen sıradaki bir siparişi bir adım yukarı (-1) / aşağı (+1) taşır ve depo için yeni sırayı döner:
+ * görünen liste baştan yazılır (sırası olmayanlar da sabitlenir), diğer ürünlerin sırası korunur.
+ */
+export function moveInSequence(visible: readonly string[], id: string, dir: -1 | 1, sequence: readonly string[] = []): string[] {
+  const list = [...visible];
+  const i = list.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return [...sequence];
+  [list[i], list[j]] = [list[j], list[i]];
+  const shown = new Set(list);
+  return [...list, ...sequence.filter(x => !shown.has(x))];
+}
+
+/**
  * Bir depo + ürün için tüm türetilmiş veri. Siparişler yalnızca kendi ürününün stoğuyla
  * karşılaştırılır; unit başına ADMT o ürünün kendi ortalamasıdır; vagon planı ürün içinde kurulur.
  */
 export function buildProductView(
   warehouseId: string, productId: string,
   receipts: ReceiptLike[], plates: StockPlate[], orders: OrderLike[],
+  cap: WagonCapacity = DEFAULT_WAGON_CAPACITY,
+  sequence: readonly string[] = [],
 ): ProductView {
   const summary = summarizeWarehouse(warehouseId, receipts, plates, productId);
   const perUnit = admtPerUnit(summary.incoming) || admtPerUnit(add(summary.loaded, summary.pending));
-  const progress = orders
-    .filter(o => o.warehouse_id === warehouseId && o.product_id === productId)
+  const raw = sortBySequence(orders.filter(o => o.warehouse_id === warehouseId && o.product_id === productId), sequence)
     .map(o => orderProgress(o, plates, perUnit));
+  // Açık siparişlerin unit'leri depodaki gerçek stoğa göre (talep tahmini değil)
+  const fitted = new Map(fitUnitsToStock(raw.filter(p => p.remaining.admt > 0), summary.total).map(p => [p.order.id, p]));
+  const progress = raw.map(p => fitted.get(p.order.id) ?? p);
   const open = progress.filter(p => p.remaining.admt > 0);
   return {
     product_id: productId, summary, perUnit, progress,
     alloc: allocate(open, summary.total.admt),
-    wagons: planWagons(open),
+    wagons: planWagons(open, cap),
     totalNeed: open.reduce((s, p) => s + p.remaining.admt, 0),
     totalNeedUnits: open.reduce((s, p) => s + p.remaining.units, 0),
   };

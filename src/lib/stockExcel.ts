@@ -4,7 +4,7 @@
  * sayılar, kalın toplam satırları, durum renkleri (Yüklendi yeşil, Beklemede amber).
  */
 import ExcelJS from 'exceljs';
-import { balesOf, BALES_PER_UNIT, UNITS_PER_WAGON, type Qty, type StockPlate } from './stock';
+import { balesOf, BALES_PER_UNIT, DEFAULT_WAGON_CAPACITY, capacityText, type Qty, type StockPlate } from './stock';
 import {
   byDate, noteText, totals, stockState, statusLabel,
   type StockReportView, type OrderStatementInput,
@@ -173,7 +173,7 @@ export function buildStockWorkbook(view: StockReportView, warehouseName: string,
   {
     const ws = newSheet(wb, 'Stok', [36, 22, 12, 12, 15, 15, 15]);
     let r = titleBlock(ws, 7, 'Stok Durumu', sub, companyName);
-    r = section(ws, r, `Depo özeti · 1 unit = ${BALES_PER_UNIT} balya · 1 vagon = ${UNITS_PER_WAGON} unit`);
+    r = section(ws, r, `Depo özeti · 1 unit = ${BALES_PER_UNIT} balya · vagon: ${capacityText(view.capacity ?? DEFAULT_WAGON_CAPACITY)}`);
     const summaryRows: Cell[][] = [
       ['Gelen', ...qtyCells(s.incoming)],
       ['Yüklenen', ...qtyCells(s.loaded)],
@@ -259,14 +259,15 @@ export function buildStockWorkbook(view: StockReportView, warehouseName: string,
       ['Gereken vagon', all.length],
       ['Ortak vagon', all.filter(w => w.shared).length],
       ['Yüklenecek unit', all.reduce((a, w) => a + w.units, 0)],
+      ['Vagon kapasitesi', capacityText(view.capacity ?? DEFAULT_WAGON_CAPACITY)],
     ], 3);
     const rows: Cell[][] = [];
     const meta: { shared: boolean; part: boolean; first: boolean }[] = [];
     for (const g of view.wagonGroups) {
       for (const w of g.wagons) {
         w.slices.forEach((sl, j) => {
-          rows.push([g.product, j === 0 ? w.no : null, sl.file_no, sl.customer_name, sl.units, KG(sl.admt), j === 0 ? `${w.units}/${UNITS_PER_WAGON}` : null, null, noteText(w, j)]);
-          meta.push({ shared: w.shared, part: w.units < UNITS_PER_WAGON, first: j === 0 });
+          rows.push([g.product, j === 0 ? w.no : null, sl.file_no, sl.customer_name, sl.units, KG(sl.admt), j === 0 ? `${w.units}/${w.capacity}` : null, null, noteText(w, j)]);
+          meta.push({ shared: w.shared, part: w.units < w.capacity, first: j === 0 });
         });
       }
     }

@@ -9,8 +9,8 @@
 import type { CompanySettings } from '@/types/database';
 import { buildFullHtml } from './printDocument';
 import {
-  balesOf, LOAD_STATUS_META, UNITS_PER_WAGON, BALES_PER_UNIT,
-  type Qty, type WarehouseSummary, type OrderProgress, type Sufficiency, type Wagon, type StockPlate,
+  balesOf, LOAD_STATUS_META, BALES_PER_UNIT, DEFAULT_WAGON_CAPACITY, capacityText,
+  type Qty, type WarehouseSummary, type OrderProgress, type Sufficiency, type Wagon, type StockPlate, type WagonCapacity,
 } from './stock';
 
 /** Stok sayfasının görünümünden raporların ihtiyaç duyduğu alanlar */
@@ -26,6 +26,8 @@ export interface StockReportView {
   totalNeed: number;
   totalNeedUnits: number;
   productName: (pid: string) => string;
+  /** Depo vagon kapasitesi (yoksa her vagon 24 unit) */
+  capacity?: WagonCapacity;
 }
 
 const KG = (t: number) => Math.round(t * 1000);
@@ -46,7 +48,7 @@ export const byDate = (a: StockPlate, b: StockPlate) =>
 
 export function noteText(w: Wagon, j: number) {
   if (w.shared) return `Ortak vagon (${j + 1}/${w.slices.length}) · toplam ${w.units} unit`;
-  if (w.units < UNITS_PER_WAGON) return `Eksik dolu (${w.units}/${UNITS_PER_WAGON})`;
+  if (w.units < w.capacity) return `Eksik dolu (${w.units}/${w.capacity})`;
   return '';
 }
 
@@ -124,6 +126,10 @@ function ranges(nums: number[]): string {
 
 export function printWagonPlan(view: StockReportView, warehouseName: string, settings?: PlanSettings | null, win?: Window | null) {
   const s = view.summary;
+  const cap = view.capacity ?? DEFAULT_WAGON_CAPACITY;
+  const capLabel = cap.groups.length > 0
+    ? capacityText(cap)
+    : `${cap.units} unit (${cap.units * BALES_PER_UNIT} balya)`;
   const productLabel = view.selected?.name ?? 'Tüm ürünler';
   const multi = view.wagonGroups.length > 1;
   const allWagons = view.wagonGroups.flatMap(g => g.wagons);
@@ -150,7 +156,7 @@ export function printWagonPlan(view: StockReportView, warehouseName: string, set
 
   let body = docHeader(settings, 'VAGON PLANI', [
     ['DEPO', esc(warehouseName)], ['ÜRÜN', esc(productLabel)],
-    ['VAGON KAPASİTESİ', `${UNITS_PER_WAGON} unit (${UNITS_PER_WAGON * BALES_PER_UNIT} balya)`],
+    ['VAGON KAPASİTESİ', esc(capLabel)],
   ]);
   body += sec('ÖZET') + kpiBox([
     ['DEPODAKİ TOPLAM STOK', `${fmt(s.total.units)} unit`, `${fmt(KG(s.total.admt))} kg ADMT`],
@@ -196,7 +202,7 @@ export function printWagonPlan(view: StockReportView, warehouseName: string, set
         <th style="${TH_S};text-align:center;width:10%">DOLULUK</th><th style="${TH_S};width:20%">VAGON NO</th>
       </tr></thead><tbody>`;
     for (const w of g.wagons) {
-      const full = w.units >= UNITS_PER_WAGON;
+      const full = w.units >= w.capacity;
       w.slices.forEach((sl, j) => {
         const first = j === 0, last = j === w.slices.length - 1;
         const bg = w.shared ? 'background:#f3f3f3;' : '';
@@ -206,7 +212,7 @@ export function printWagonPlan(view: StockReportView, warehouseName: string, set
             ${w.shared && first ? `<div style="font-size:8.5px;font-weight:700;letter-spacing:.6px;margin-top:1px">ORTAK VAGON — ${w.slices.map(x => `${x.units}`).join(' + ')} = ${w.units} unit</div>` : ''}</td>
           <td style="${TD_S};text-align:right;font-weight:700">${sl.units}</td>
           <td style="${TD_S};text-align:right">${fmt(KG(sl.admt))}</td>
-          ${first ? `<td rowspan="${w.slices.length}" style="${TD_S};text-align:center">${w.units}/${UNITS_PER_WAGON}${full ? '' : '<div style="font-size:8.5px;font-weight:700">EKSİK</div>'}</td>
+          ${first ? `<td rowspan="${w.slices.length}" style="${TD_S};text-align:center">${w.units}/${w.capacity}${full ? '' : '<div style="font-size:8.5px;font-weight:700">EKSİK</div>'}</td>
           <td rowspan="${w.slices.length}" style="${TD_S}"><div style="border-bottom:1px solid #999;height:16px"></div></td>` : ''}
         </tr>`;
       });
@@ -231,7 +237,7 @@ export function printWagonPlan(view: StockReportView, warehouseName: string, set
   }
 
   body += notes([
-    `Siparişler sırayla ${UNITS_PER_WAGON} unit'lik vagonlara bölünür. Bir siparişin son vagonu dolmazsa kalan yer sıradaki siparişe verilir (ortak vagon, gri satır).`,
+    `Siparişler sırayla vagonlara bölünür (${esc(capLabel)}). Bir siparişin son vagonu dolmazsa kalan yer sıradaki siparişe verilir (ortak vagon, gri satır).`,
     'Farklı ürünler aynı vagona konmaz. Vagon no\'su belli olan (Planlandı) yükler plandan düşülmüştür.',
     `ADMT, ürünün unit başına ortalamasıyla tahmin edilmiştir; gerçek değer yükleme sonrası girilir. 1 unit = ${BALES_PER_UNIT} balya.`,
     '"Vagon No" kolonu yükleme sırasında elle doldurulmak içindir.',

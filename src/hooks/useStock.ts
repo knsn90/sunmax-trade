@@ -51,3 +51,9 @@ export const useSetOrderWarehouse = () =>
 export const useSetWarehouseActive = () =>
   useStockMutation(({ id, isActive }: { id: string; isActive: boolean }) =>
     stockService.setWarehouseActive(id, isActive));
+
+export const useSetWarehouseCapacity = () =>
+  useStockMutation(({ id, cap }: { id: string; cap: { wagon_units: number; wagon_groups: { count: number; units: number }[] } }) =>
+    stockService.setWarehouseCapacity(id, cap));
+export const useSetWarehouseSequence = () =>
+  useStockMutation(({ id, sequence }: { id: string; sequence: string[] }) => stockService.setWarehouseSequence(id, sequence));

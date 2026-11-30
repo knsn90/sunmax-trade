@@ -11,6 +11,11 @@ export interface Warehouse {
   name: string;
   notes: string;
   is_active: boolean;
+  /** Vagon planı: önce sıralı gruplar (ör. 4 × 24), sonraki tüm vagonlar `wagon_units` */
+  wagon_units: number;
+  wagon_groups: { count: number; units: number }[];
+  /** Stok dağıtım sırası (sipariş id listesi); listede olmayanlar dosya tarihine göre sonra gelir */
+  order_sequence: string[];
 }
 
 export interface StockReceipt {
@@ -55,11 +60,11 @@ type PlateRow = {
 
 export const stockService = {
   async listWarehouses(): Promise<Warehouse[]> {
-    return ok(await supabase.from('warehouses').select('id, name, notes, is_active').order('name'));
+    return ok(await supabase.from('warehouses').select('id, name, notes, is_active, wagon_units, wagon_groups, order_sequence').order('name'));
   },
 
   async createWarehouse(name: string): Promise<Warehouse> {
-    const r = await supabase.from('warehouses').insert({ name: name.trim() }).select('id, name, notes, is_active').single();
+    const r = await supabase.from('warehouses').insert({ name: name.trim() }).select('id, name, notes, is_active, wagon_units, wagon_groups, order_sequence').single();
     if (r.error) throw new Error(r.error.message);
     return r.data as Warehouse;
   },
@@ -70,9 +75,21 @@ export const stockService = {
     if (error) throw new Error(error.message);
   },
 
+  /** Depo stok dağıtım sırası (elle): sipariş id listesi */
+  async setWarehouseSequence(id: string, sequence: string[]): Promise<void> {
+    const { error } = await supabase.from('warehouses').update({ order_sequence: sequence }).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  /** Depo vagon kapasitesi (vagon planı) */
+  async setWarehouseCapacity(id: string, cap: { wagon_units: number; wagon_groups: { count: number; units: number }[] }): Promise<void> {
+    const { error } = await supabase.from('warehouses').update(cap).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
   async getStockData(): Promise<StockData> {
     const [warehouses, receipts, orders, plates] = await Promise.all([
-      supabase.from('warehouses').select('id, name, notes, is_active').order('name'),
+      supabase.from('warehouses').select('id, name, notes, is_active, wagon_units, wagon_groups, order_sequence').order('name'),
       supabase.from('stock_receipts')
         .select('id, warehouse_id, product_id, part_name, receipt_date, units, bales, gross_weight_kg, admt, notes, product:products!product_id(id, name)')
         .order('receipt_date', { ascending: true, nullsFirst: true })
@@ -125,9 +142,10 @@ export const stockService = {
     };
   },
 
-  async createReceipt(input: StockReceiptInput): Promise<void> {
-    const { error } = await supabase.from('stock_receipts').insert(input);
+  async createReceipt(input: StockReceiptInput): Promise<string> {
+    const { data, error } = await supabase.from('stock_receipts').insert(input).select('id').single();
     if (error) throw new Error(error.message);
+    return (data as { id: string }).id;
   },
 
   async updateReceipt(id: string, values: Partial<StockReceiptInput>): Promise<void> {

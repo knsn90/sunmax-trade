@@ -9,7 +9,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { WarehouseIcon, PrinterIcon, FileExportIcon } from '@hugeicons/core-free-icons';
 import { fN } from '@/lib/formatters';
 import { useOrderWarehouseId, useStockData, useWarehouses, useSetOrderWarehouse } from '@/hooks/useStock';
-import { buildProductView } from '@/lib/stock';
+import { buildProductView, capacityOf } from '@/lib/stock';
 import { useSettings } from '@/hooks/useSettings';
 import { toast } from 'sonner';
 import type { OrderStatementInput } from '@/lib/stockReports';
@@ -30,7 +30,8 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
     if (!data || !warehouseId) return null;
     const order = data.orders.find(o => o.id === fileId);
     if (!order) return null;
-    const pv = buildProductView(warehouseId, order.product_id, data.receipts, data.plates, data.orders);
+    const wh = data.warehouses.find(w => w.id === warehouseId);
+    const pv = buildProductView(warehouseId, order.product_id, data.receipts, data.plates, data.orders, capacityOf(wh), wh?.order_sequence);
     const mine = pv.progress.find(p => p.order.id === fileId);
     return { summary: pv.summary, mine, suff: pv.alloc.get(fileId), order, plates: data.plates.filter(p => p.order_id === fileId) };
   }, [data, warehouseId, fileId]);

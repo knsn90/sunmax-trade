@@ -31,7 +31,6 @@ import { setLanguage, SUPPORTED_LANGUAGES } from '@/i18n';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Globe, Palette, ExternalLink, KeyRound } from 'lucide-react';
 import { ApiKeysSection } from '@/components/esenkim/ApiKeysSection';
-import { useDocProfile } from '@/hooks/useDocProfile';
 import { useTenant } from '@/contexts/TenantContext';
 import { useNavigate as _useNavigate } from 'react-router-dom';
 import {
@@ -73,7 +72,6 @@ export function SettingsPage() {
   const { t, i18n } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
   const { profile } = useAuth();
-  const { isExport } = useDocProfile();
   const admin = isAdmin(profile?.role);
   const { currentTenant } = useTenant();
   const { data: settings, isLoading } = useSettings();
@@ -155,8 +153,8 @@ export function SettingsPage() {
     { key: 'appearance', label: 'Görünüm',          icon: Palette },
     { key: 'backup',     label: t('tabs.backup'),  icon: Database },
     { key: 'audit',      label: 'Belge Denetimi',  icon: ScanSearch },
-    // Esenkim (export_container) — Claude Code API anahtarları; SUNPLUS'ta görünmez
-    ...(isExport ? [{ key: 'api' as SettingsTab, label: 'API Anahtarları', icon: KeyRound }] : []),
+    // Claude Code API anahtarları — Esenkim: satış işleme, SUNPLUS: stok işlemleri
+    { key: 'api' as SettingsTab, label: 'API Anahtarları', icon: KeyRound },
   ];
 
   const bankFields = [
@@ -416,7 +414,7 @@ export function SettingsPage() {
       {activeTab === 'appearance' && <AppearanceTab />}
 
       {/* ── API Keys (Esenkim) ───────────────────────────────────────────────── */}
-      {activeTab === 'api' && isExport && <ApiKeysSection />}
+      {activeTab === 'api' && <ApiKeysSection />}
     </div>
   );
 }

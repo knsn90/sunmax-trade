@@ -30,6 +30,10 @@ import { buildDiff, expectedDocs, DOC_KINDS, type DocExtraction, type DocKind } 
 import { normalizeContainerNo, formatContainerNo, checkContainerNo } from '@/lib/esenkim/containerNo';
 import { customerSchema, newTradeFileSchema, saleConversionSchema } from '@/types/forms';
 import type { TradeFile, Transaction } from '@/types/database';
+import { stockService, type StockData, type Warehouse } from '@/services/stockService';
+import {
+  buildProductView, productsInWarehouse, capacityOf, capacityText, balesOf, BALES_PER_UNIT, type LoadStatus, type Qty,
+} from '@/lib/stock';
 
 const FN = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/doc-intake`;
 const TAG = 'claude_code';
@@ -99,6 +103,75 @@ async function planFor(file: TradeFile) {
   return { plan, proforma, invoice, receipts };
 }
 
+// ── Stok yardımcıları ──
+// Veritabanı ADMT'yi ton tutar; CLI her yerde kg alır/verir (ekrandaki gibi) → 1000× hatası olmasın.
+const kgOf = (t: number) => Math.round(t * 1000);
+const qtyOut = (q: Qty) => ({ units: q.units, bales: q.bales, gross_kg: Math.round(q.gross), admt_kg: kgOf(q.admt) });
+const num = (v: unknown, name: string): number => {
+  const n = Number(v);
+  if (v == null || v === '' || !Number.isFinite(n)) throw new Error(`${name} sayı olmalı`);
+  return n;
+};
+const LOAD_STATUSES: LoadStatus[] = ['planned', 'pending', 'loaded'];
+
+async function resolveWarehouse(data: StockData, ref: unknown): Promise<Warehouse> {
+  const q = String(req(ref as string, 'warehouse (depo id veya adı)')).trim();
+  const byId = data.warehouses.find(w => w.id === q);
+  if (byId) return byId;
+  const hits = data.warehouses.filter(w => w.name.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')));
+  const exact = hits.filter(w => w.name.toLocaleLowerCase('tr') === q.toLocaleLowerCase('tr'));
+  if (exact.length === 1) return exact[0];
+  if (hits.length === 1) return hits[0];
+  throw new Error(hits.length ? `Depo belirsiz: ${hits.map(w => w.name).join(', ')}` : `Depo bulunamadı: ${q} (stock-warehouses ile listeleyin)`);
+}
+
+async function resolveProduct(ref: unknown): Promise<{ id: string; name: string }> {
+  const q = String(req(ref as string, 'product (ürün id veya adı)')).trim();
+  const { data, error } = await supabase.from('products').select('id, name').or(`id.eq.${/^[0-9a-f-]{36}$/i.test(q) ? q : '00000000-0000-0000-0000-000000000000'},name.ilike.%${q.replace(/[,()%]/g, '')}%`).limit(10);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as { id: string; name: string }[];
+  const exact = rows.filter(r => r.id === q || r.name.toLocaleLowerCase('tr') === q.toLocaleLowerCase('tr'));
+  if (exact.length === 1) return exact[0];
+  if (rows.length === 1) return rows[0];
+  throw new Error(rows.length ? `Ürün belirsiz: ${rows.map(r => r.name).join(', ')}` : `Ürün bulunamadı: ${q}`);
+}
+
+/** Ekrandaki Stok sayfasıyla aynı hesap (aynı kapasite + dağıtım sırası) */
+function productView(data: StockData, w: Warehouse, productId: string) {
+  return buildProductView(w.id, productId, data.receipts, data.plates, data.orders, capacityOf(w), w.order_sequence);
+}
+
+/** Giriş girdisini kontrol eder: kg → ton, balya boşsa unit × 8 sayılır, unit başı ağırlık makul olmalı */
+function receiptValues(a: A, partial: boolean) {
+  const out: Record<string, unknown> = {};
+  if (!partial || a.units != null) {
+    const u = num(a.units, 'units');
+    if (!Number.isInteger(u) || u <= 0) throw new Error('units pozitif tam sayı olmalı');
+    out.units = u;
+  }
+  if (a.bales !== undefined) out.bales = a.bales === null || a.bales === '' ? null : Math.round(num(a.bales, 'bales'));
+  if (!partial || a.gross_kg != null) out.gross_weight_kg = num(a.gross_kg ?? 0, 'gross_kg');
+  if (!partial || a.admt_kg != null) {
+    const kg = num(a.admt_kg, 'admt_kg (net ADMT, kg)');
+    if (kg <= 0) throw new Error('admt_kg pozitif olmalı');
+    out.admt = kg / 1000;
+  }
+  if (a.part_name !== undefined) out.part_name = String(a.part_name ?? '').trim();
+  if (a.receipt_date !== undefined) {
+    if (a.receipt_date && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.receipt_date))) throw new Error('receipt_date YYYY-MM-DD olmalı');
+    out.receipt_date = a.receipt_date || null;
+  }
+  if (a.notes !== undefined) out.notes = String(a.notes ?? '');
+  return out;
+}
+
+function checkPerUnit(units: number, admtT: number, force: boolean) {
+  const per = (admtT * 1000) / units;
+  if (!force && (per < 500 || per > 5000)) {
+    throw new Error(`Unit başına ${Math.round(per)} kg makul değil (500–5.000 kg beklenir). admt_kg'nin kg olduğundan emin olun; doğruysa force:true ile tekrar gönderin.`);
+  }
+}
+
 const fileFields = (f: TradeFile) => ({
   bl_number: f.bl_number, shipped_on_board_date: f.shipped_on_board_date, vessel_name: f.vessel_name,
   voyage_no: f.voyage_no, booking_no: f.booking_no, carrier_name: f.carrier_name,
@@ -117,6 +190,163 @@ const actions: Record<string, (a: A) => Promise<unknown>> = {
   async whoami() {
     const { data } = await supabase.from('company_settings').select('company_name, doc_profile').maybeSingle();
     return { user: S.user.email, tenant_id: S.tenant_id, company: data?.company_name, doc_profile: data?.doc_profile };
+  },
+
+  // ── Stok (depo, girişler, dağıtım, vagon planı) ──
+  // Tüm miktarlar kg. Hesaplar ekrandaki Stok sayfasıyla aynı fonksiyonlardan gelir.
+  async 'stock-warehouses'() {
+    const data = await stockService.getStockData();
+    return data.warehouses.map(w => ({
+      id: w.id, name: w.name, is_active: w.is_active, capacity: capacityText(capacityOf(w)),
+      wagon_units: w.wagon_units, wagon_groups: w.wagon_groups,
+      products: productsInWarehouse(w.id, data.receipts, data.plates, data.orders).length,
+    }));
+  },
+
+  async 'stock-view'(a) {
+    const data = await stockService.getStockData();
+    const w = await resolveWarehouse(data, a.warehouse);
+    const only = a.product ? (await resolveProduct(a.product)).id : null;
+    const names = new Map<string, string>();
+    data.receipts.forEach(r => r.product?.name && names.set(r.product_id, r.product.name));
+    data.orders.forEach(o => o.product_name && names.set(o.product_id, o.product_name));
+    const pids = productsInWarehouse(w.id, data.receipts, data.plates, data.orders).filter(p => !only || p === only);
+    return {
+      warehouse: { id: w.id, name: w.name, capacity: capacityText(capacityOf(w)) },
+      products: pids.map(pid => {
+        const v = productView(data, w, pid);
+        const open = v.progress.filter(p => p.remaining.admt > 0);
+        return {
+          product_id: pid, product: names.get(pid) ?? '',
+          stock: { incoming: qtyOut(v.summary.incoming), loaded: qtyOut(v.summary.loaded), pending: qtyOut(v.summary.pending), remaining: qtyOut(v.summary.remaining), total: qtyOut(v.summary.total) },
+          open_need_kg: kgOf(v.totalNeed), open_need_units: v.totalNeedUnits,
+          // Dağıtım sırası: stok bu sırayla verilir (stock-set-sequence ile değiştirilir)
+          orders: v.progress.map(p => ({
+            order: open.indexOf(p) >= 0 ? open.indexOf(p) + 1 : null,
+            fileId: p.order.id, file_no: p.order.file_no, customer: p.order.customer_name,
+            demand_kg: kgOf(p.demand.admt), loaded_units: p.loaded.units, loaded_kg: kgOf(p.loaded.admt),
+            pending_units: p.pending.units, remaining_units: p.remaining.units, remaining_kg: kgOf(p.remaining.admt),
+            shortage_kg: kgOf(v.alloc.get(p.order.id)?.shortage ?? 0),
+          })),
+          wagons: {
+            count: v.wagons.length,
+            list: v.wagons.map(x => ({ no: x.no, capacity: x.capacity, units: x.units, shared: x.shared, slices: x.slices.map(s => `${s.file_no}:${s.units}`) })),
+          },
+        };
+      }),
+    };
+  },
+
+  async 'stock-receipts'(a) {
+    const data = await stockService.getStockData();
+    const w = await resolveWarehouse(data, a.warehouse);
+    const only = a.product ? (await resolveProduct(a.product)).id : null;
+    return data.receipts.filter(r => r.warehouse_id === w.id && (!only || r.product_id === only)).map(r => ({
+      id: r.id, product: r.product?.name ?? r.product_id, part_name: r.part_name, receipt_date: r.receipt_date,
+      units: r.units, bales: balesOf(r.units, r.bales), gross_kg: r.gross_weight_kg, admt_kg: kgOf(r.admt),
+    }));
+  },
+
+  async 'stock-add-receipt'(a) {
+    const data = await stockService.getStockData();
+    const w = await resolveWarehouse(data, a.warehouse);
+    if (!w.is_active) throw new Error(`"${w.name}" kapalı depo; giriş eklenmez`);
+    const p = await resolveProduct(a.product);
+    const v = receiptValues(a, false);
+    checkPerUnit(v.units as number, v.admt as number, !!a.force);
+    const part = String(v.part_name ?? '');
+    const dup = part && data.receipts.find(r => r.warehouse_id === w.id && r.product_id === p.id && r.part_name.trim().toLocaleLowerCase('tr') === part.toLocaleLowerCase('tr'));
+    if (dup && !a.force) {
+      return { duplicate: true, existing: { id: dup.id, part_name: dup.part_name, units: dup.units, admt_kg: kgOf(dup.admt), receipt_date: dup.receipt_date }, note: 'Aynı depo + ürün + part adı zaten var; eklenmedi. Farklı bir giriş ise force:true.' };
+    }
+    const id = await stockService.createReceipt({
+      warehouse_id: w.id, product_id: p.id, part_name: part, receipt_date: (v.receipt_date as string) ?? null,
+      units: v.units as number, bales: (v.bales as number | null) ?? null, gross_weight_kg: v.gross_weight_kg as number,
+      admt: v.admt as number, notes: (v.notes as string) ?? '',
+    });
+    await tag('stock_receipts', [id]);
+    return { id, warehouse: w.name, product: p.name, part_name: part, units: v.units, bales: balesOf(v.units as number, (v.bales as number | null) ?? null), admt_kg: Math.round((v.admt as number) * 1000) };
+  },
+
+  async 'stock-update-receipt'(a) {
+    const id = String(req(a.id, 'id'));
+    const data = await stockService.getStockData();
+    const cur = data.receipts.find(r => r.id === id);
+    if (!cur) throw new Error('Giriş bulunamadı');
+    const v = receiptValues(a.patch ?? {}, true);
+    if (Object.keys(v).length === 0) throw new Error('patch boş (part_name, receipt_date, units, bales, gross_kg, admt_kg, notes)');
+    checkPerUnit((v.units as number) ?? cur.units, (v.admt as number) ?? cur.admt, !!a.force);
+    await stockService.updateReceipt(id, v);
+    return { id, before: { part_name: cur.part_name, units: cur.units, admt_kg: kgOf(cur.admt), receipt_date: cur.receipt_date }, updated: Object.keys(v) };
+  },
+
+  async 'stock-delete-receipt'(a) {
+    const id = String(req(a.id, 'id'));
+    const data = await stockService.getStockData();
+    const cur = data.receipts.find(r => r.id === id);
+    if (!cur) throw new Error('Giriş bulunamadı');
+    await stockService.deleteReceipt(id);
+    return { deleted: { id, part_name: cur.part_name, units: cur.units, admt_kg: kgOf(cur.admt) } };
+  },
+
+  async 'stock-set-order-warehouse'(a) {
+    const f = await resolveFile(a);
+    if (f.parent_file_id) throw new Error('Depo ana sipariş dosyasına bağlanır (bu bir parti dosyası)');
+    let wid: string | null = null;
+    if (a.warehouse != null) {
+      const w = await resolveWarehouse(await stockService.getStockData(), a.warehouse);
+      if (!w.is_active) throw new Error(`"${w.name}" kapalı depo`);
+      wid = w.id;
+    }
+    await stockService.setOrderWarehouse(f.id, wid);
+    return { file_no: f.file_no, warehouse_id: wid };
+  },
+
+  async 'stock-set-sequence'(a) {
+    const data = await stockService.getStockData();
+    const w = await resolveWarehouse(data, a.warehouse);
+    const refs = req(a.order as string[], 'order (file_no listesi, sırayla)');
+    if (!Array.isArray(refs) || refs.length === 0) throw new Error('order bir file_no listesi olmalı');
+    const mine = data.orders.filter(o => o.warehouse_id === w.id);
+    const ids = refs.map(r => {
+      const o = mine.find(x => x.file_no === String(r) || x.id === String(r));
+      if (!o) throw new Error(`${r} bu depoya bağlı bir sipariş değil`);
+      return o.id;
+    });
+    if (new Set(ids).size !== ids.length) throw new Error('order listesinde tekrar var');
+    const sequence = [...ids, ...(w.order_sequence ?? []).filter(x => !ids.includes(x))];
+    await stockService.setWarehouseSequence(w.id, sequence);
+    return { warehouse: w.name, first: refs };
+  },
+
+  async 'stock-set-plate-status'(a) {
+    const id = String(req(a.plate_id, 'plate_id'));
+    const status = String(req(a.status, 'status')) as LoadStatus;
+    if (!LOAD_STATUSES.includes(status)) throw new Error(`status: ${LOAD_STATUSES.join(' | ')}`);
+    const data = await stockService.getStockData();
+    const p = data.plates.find(x => x.id === id);
+    if (!p) throw new Error('Plaka bulunamadı (depoya bağlı ve iptal edilmemiş olmalı)');
+    const values: Record<string, unknown> = { load_status: status };
+    if (a.loaded_date !== undefined) {
+      if (a.loaded_date && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.loaded_date))) throw new Error('loaded_date YYYY-MM-DD olmalı');
+      values.loaded_date = a.loaded_date || null;
+    }
+    await transportService.updatePlate(id, values as never);
+    return { plate_no: p.plate_no, file_no: p.file_no, before: p.load_status, after: status };
+  },
+
+  async 'stock-set-capacity'(a) {
+    const data = await stockService.getStockData();
+    const w = await resolveWarehouse(data, a.warehouse);
+    const units = Math.round(num(a.units, 'units (sonraki tüm vagonlar)'));
+    if (units < 1 || units > 200) throw new Error('units 1–200 olmalı');
+    const groups = (Array.isArray(a.groups) ? a.groups : []).map((g: A, i: number) => {
+      const count = Math.round(num(g?.count, `groups[${i}].count`)); const u = Math.round(num(g?.units, `groups[${i}].units`));
+      if (count < 1 || u < 1 || u > 200) throw new Error(`groups[${i}] geçersiz (count ≥ 1, units 1–200)`);
+      return { count, units: u };
+    });
+    await stockService.setWarehouseCapacity(w.id, { wagon_units: units, wagon_groups: groups });
+    return { warehouse: w.name, before: capacityText(capacityOf(w)), after: capacityText({ units, groups }), bales_per_unit: BALES_PER_UNIT };
   },
 
   // ── Müşteri ──
@@ -388,7 +618,7 @@ async function main() {
   const text = raw ?? (process.stdin.isTTY ? '' : readFileSync(0, 'utf8'));
   if (text.trim()) args = JSON.parse(text);
   await login();
-  const target = args.fileId ?? args.file_no ?? args.query ?? null;
+  const target = args.fileId ?? args.file_no ?? args.query ?? args.warehouse ?? args.id ?? args.plate_id ?? null;
   try {
     const result = await actions[action](args);
     await audit(action, target, { args: redact(args) });

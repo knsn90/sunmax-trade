@@ -1,12 +1,13 @@
 /**
- * Esenkim Faz 6 — Ayarlar → API Anahtarları (yalnız export_container profili).
+ * Ayarlar → API Anahtarları (Claude Code). Esenkim (export_container) satış işleme, SUNPLUS stok işlemleri için.
  * Kişiye + tenant'a özel, iptal edilebilir anahtar. Anahtar YALNIZ bir kez gösterilir; veritabanında
- * SHA-256 hash'i durur. Kullanıcı anahtarı kendi ortam değişkenine (ESENKIM_API_KEY) koyar.
+ * SHA-256 hash'i durur. Kullanıcı anahtarı kendi ortam değişkenine koyar (Esenkim: ESENKIM_API_KEY, diğer: SUNMAX_API_KEY).
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/services/supabase';
 import { useAuth } from '@/hooks/useAuth';
+import { useDocProfile } from '@/hooks/useDocProfile';
 import { fDate } from '@/lib/formatters';
 import { PRIMARY_ACTION } from '@/lib/colors';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,16 @@ const ACTION_LABEL: Record<string, { label: string; write?: boolean }> = {
   'payment-plan': { label: 'Ödeme planı okundu' },
   'propose-payment': { label: 'Taslak tahsilat oluşturuldu', write: true },
   'set-receipt-description': { label: 'Tahsilat açıklaması düzeltildi', write: true },
+  'stock-warehouses': { label: 'Depolar okundu' },
+  'stock-view': { label: 'Stok durumu okundu' },
+  'stock-receipts': { label: 'Stok girişleri okundu' },
+  'stock-add-receipt': { label: 'Stok girişi eklendi', write: true },
+  'stock-update-receipt': { label: 'Stok girişi düzeltildi', write: true },
+  'stock-delete-receipt': { label: 'Stok girişi silindi', write: true },
+  'stock-set-order-warehouse': { label: 'Sipariş depoya bağlandı', write: true },
+  'stock-set-sequence': { label: 'Stok dağıtım sırası değiştirildi', write: true },
+  'stock-set-plate-status': { label: 'Vagon yükleme durumu değiştirildi', write: true },
+  'stock-set-capacity': { label: 'Vagon kapasitesi değiştirildi', write: true },
 };
 
 async function sha256(s: string) {
@@ -54,6 +65,7 @@ const KEY = ['api-keys'] as const;
 export function ApiKeysSection() {
   const qc = useQueryClient();
   const { profile } = useAuth();
+  const { isExport } = useDocProfile();
   const [name, setName] = useState('Claude Code');
   const [fresh, setFresh] = useState<string | null>(null);
 
@@ -110,7 +122,7 @@ export function ApiKeysSection() {
   const [showReads, setShowReads] = useState(false);
   const shownLog = showReads ? log : log.filter(l => ACTION_LABEL[l.action]?.write || !l.ok || !ACTION_LABEL[l.action]);
   const copy = (t: string) => navigator.clipboard.writeText(t).then(() => toast.success('Kopyalandı'));
-  const envLine = fresh ? `export ESENKIM_API_KEY=${fresh}` : '';
+  const envLine = fresh ? `export ${isExport ? 'ESENKIM_API_KEY' : 'SUNMAX_API_KEY'}=${fresh}` : '';
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -123,9 +135,15 @@ export function ApiKeysSection() {
 
       <div className="px-6 py-4 space-y-3">
         <p className="text-[12px] text-gray-500">
+          {isExport ? (<>
           Claude Code bu anahtarla <b>sizin adınıza ve sizin yetkilerinizle</b> çalışır: satış dosyası açar/günceller, konteyner
           yazar, taslak CI / PL / kalite sertifikası ve taslak tahsilat oluşturur, belgeleri Dropbox'a ek olarak yükler.
           Onay ve final PDF her zaman uygulamada sizdedir. Tüm işlemler aşağıdaki kayda düşer.
+          </>) : (<>
+          Claude Code bu anahtarla <b>sizin adınıza ve sizin yetkilerinizle</b> stok işlemlerini yapar: depoya giriş ekler/düzeltir,
+          siparişi depoya bağlar, dağıtım sırasını, vagon yükleme durumunu ve vagon kapasitesini değiştirir. Ekranda elle yapılan
+          işlemlerin aynısıdır; tüm işlemler aşağıdaki kayda düşer.
+          </>)}
         </p>
 
         {fresh ? (
