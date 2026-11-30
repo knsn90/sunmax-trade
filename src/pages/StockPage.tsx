@@ -499,6 +499,9 @@ function LoadsTab({ view }: { view: View }) {
     orderCount.set(k, (orderCount.get(k) ?? new Set()).add(p.order_id));
   }
   const isShared = (plate: string) => (orderCount.get(normPlate(plate))?.size ?? 0) > 1;
+  // Hiçbir satırda tarih yoksa boş kolon gösterilmez
+  const hasDate = rows.some(p => p.loaded_date);
+  const heads = [...(hasDate ? ['Tarih'] : []), 'Vagon / Plaka', 'Sipariş', 'Unit', 'Balya', 'Brüt (kg)', 'ADMT (kg)', 'Durum'];
   return (
     <div className="space-y-3">
       <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl w-fit">
@@ -515,24 +518,24 @@ function LoadsTab({ view }: { view: View }) {
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-100">
-                {['Tarih', 'Vagon / Plaka', 'Sipariş', 'Unit', 'Balya', 'Brüt (kg)', 'ADMT (kg)', 'Durum'].map((h, i) => (
-                  <th key={h} className={cn(TH, i >= 3 && i <= 6 ? 'text-right' : 'text-left')}>{h}</th>
+                {heads.map(h => (
+                  <th key={h} className={cn(TH, ['Unit', 'Balya', 'Brüt (kg)', 'ADMT (kg)'].includes(h) ? 'text-right' : 'text-left')}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={8}><Empty title="Yükleme yok" sub="Sipariş detayındaki vagon/plaka listesinden eklenir." /></td></tr>}
+              {rows.length === 0 && <tr><td colSpan={heads.length}><Empty title="Yükleme yok" sub="Sipariş detayındaki vagon/plaka listesinden eklenir." /></td></tr>}
               {rows.map((p, i) => {
                 const m = LOAD_STATUS_META[p.load_status];
                 return (
                   <tr key={p.id} onClick={() => navigate(`/files/${p.file_id}`)}
                     className={cn('border-b border-gray-50 hover:bg-gray-50/60 cursor-pointer transition-colors', i % 2 === 1 && 'bg-gray-50/40')}>
-                    <td className={TD}>{p.loaded_date ? fDate(p.loaded_date) : '—'}</td>
+                    {hasDate && <td className={TD}>{p.loaded_date ? fDate(p.loaded_date) : '—'}</td>}
                     <td className="px-4 py-3 text-[12px] font-semibold text-gray-900 whitespace-nowrap">
                       {p.plate_no}
                       {isShared(p.plate_no) && <span className="ml-2 text-[10px] font-semibold text-violet-700">ortak vagon</span>}
                     </td>
-                    <td className="px-4 py-3 text-[10px] font-mono text-gray-400 whitespace-nowrap">{p.file_no}</td>
+                    <td className="px-4 py-3 text-[11px] font-mono text-gray-500 whitespace-nowrap">{p.file_no}</td>
                     <td className={cn(TD, 'text-right')}>{fN(p.units, 0)}</td>
                     <td className={cn(TD, 'text-right')}>{fN(balesOf(p.units, p.bales), 0)}</td>
                     <td className={cn(TD, 'text-right')}>{fN(p.gross_weight_kg, 0)}</td>
@@ -570,6 +573,7 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
   const del = useDeleteReceipt();
   const empty = { product_id: view.selected?.id ?? '', part_name: '', receipt_date: '', units: '', bales: '', gross: '', admt: '' };
   const [f, setF] = useState(empty);
+  const [formOpen, setFormOpen] = useState(view.receipts.length === 0);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(s => ({ ...s, [k]: e.target.value }));
 
   async function save() {
@@ -581,29 +585,56 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
       gross_weight_kg: num(f.gross), admt: num(f.admt) / 1000, notes: '',
     });
     setF(empty);
+    setFormOpen(false);
+    toast.success('Stok girişi kaydedildi');
   }
 
   const inp = 'h-9 bg-white rounded-xl px-3 text-[13px] border border-gray-100 shadow-sm outline-none focus:border-gray-300 placeholder:text-gray-400';
   const s = view.summary.incoming;
+  const hasDate = view.receipts.some(r => r.receipt_date);
+  const heads = ['Part', 'Ürün', ...(hasDate ? ['Tarih'] : []), 'Unit', 'Balya', 'Brüt (kg)', 'Net ADMT (kg)', ''];
+  const field = (label: string, el: React.ReactNode, cls?: string) => (
+    <label className={cn('flex flex-col gap-1', cls)}>
+      <span className="text-[11px] font-medium text-gray-500">{label}</span>
+      {el}
+    </label>
+  );
 
   return (
     <div className="space-y-4">
-      {writable && (
+      {writable && !formOpen && (
+        <div className="flex justify-end">
+          <button onClick={() => setFormOpen(true)}
+            className="h-9 px-4 rounded-xl text-white text-[13px] font-semibold shadow-sm hover:opacity-90 transition-opacity flex items-center gap-1.5"
+            style={{ background: PRIMARY_ACTION }}>
+            <HugeiconsIcon icon={Add01Icon} size={14} /> Yeni giriş
+          </button>
+        </div>
+      )}
+      {writable && formOpen && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
           <div className="text-[11px] font-bold uppercase tracking-widest text-gray-500 mb-3">Yeni giriş (gelen parti)</div>
-          <div className="grid grid-cols-2 md:grid-cols-8 gap-2">
-            <select value={f.product_id} onChange={set('product_id')} className={cn(inp, 'md:col-span-2')}>
-              <option value="">Ürün seçin…</option>
-              {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <input value={f.part_name} onChange={set('part_name')} placeholder="Part adı" className={inp} />
-            <input type="date" value={f.receipt_date} onChange={set('receipt_date')} className={inp} />
-            <input value={f.units} onChange={set('units')} placeholder="Unit" inputMode="numeric" className={cn(inp, 'text-right')} />
-            <input value={f.bales} onChange={set('bales')} placeholder={`Balya (${num(f.units) * BALES_PER_UNIT || 'unit×8'})`} inputMode="numeric" className={cn(inp, 'text-right')} />
-            <input value={f.gross} onChange={set('gross')} placeholder="Brüt kg" inputMode="decimal" className={cn(inp, 'text-right')} />
-            <input value={f.admt} onChange={set('admt')} placeholder="ADMT kg" inputMode="decimal" className={cn(inp, 'text-right')} />
+          <div className="grid grid-cols-2 md:grid-cols-8 gap-x-2 gap-y-3">
+            {field('Ürün', (
+              <select value={f.product_id} onChange={set('product_id')} className={inp}>
+                <option value="">Ürün seçin…</option>
+                {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            ), 'col-span-2')}
+            {field('Part adı', <input value={f.part_name} onChange={set('part_name')} placeholder="Part 5" className={inp} />)}
+            {field('Geliş tarihi', <input type="date" lang="tr" value={f.receipt_date} onChange={set('receipt_date')} className={inp} />)}
+            {field('Unit', <input value={f.units} onChange={set('units')} placeholder="0" inputMode="numeric" className={cn(inp, 'text-right')} />)}
+            {field('Balya', <input value={f.bales} onChange={set('bales')} placeholder={String(num(f.units) * BALES_PER_UNIT || 'unit × 8')} inputMode="numeric" className={cn(inp, 'text-right')} />)}
+            {field('Brüt (kg)', <input value={f.gross} onChange={set('gross')} placeholder="0" inputMode="decimal" className={cn(inp, 'text-right')} />)}
+            {field('Net ADMT (kg)', <input value={f.admt} onChange={set('admt')} placeholder="0" inputMode="decimal" className={cn(inp, 'text-right')} />)}
           </div>
-          <div className="flex justify-end mt-3">
+          <div className="flex justify-end items-center gap-2 mt-3">
+            {view.receipts.length > 0 && (
+              <button onClick={() => { setF(empty); setFormOpen(false); }}
+                className="text-[11px] font-semibold text-gray-500 hover:text-gray-700 transition-colors px-2 py-1 rounded-lg hover:bg-gray-50">
+                İptal
+              </button>
+            )}
             <button onClick={save} disabled={!f.product_id || create.isPending}
               className="h-9 px-4 rounded-xl text-white text-[13px] font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-40"
               style={{ background: PRIMARY_ACTION }}>
@@ -618,18 +649,18 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-100">
-                {['Part', 'Ürün', 'Tarih', 'Unit', 'Balya', 'Brüt (kg)', 'Net ADMT (kg)', ''].map((h, i) => (
-                  <th key={i} className={cn(TH, i >= 3 && i <= 6 ? 'text-right' : 'text-left')}>{h}</th>
+                {heads.map((h, i) => (
+                  <th key={i} className={cn(TH, ['Unit', 'Balya', 'Brüt (kg)', 'Net ADMT (kg)'].includes(h) ? 'text-right' : 'text-left')}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {view.receipts.length === 0 && <tr><td colSpan={8}><Empty title="Stok girişi yok" sub="Gelen partileri yukarıdan ekleyin." /></td></tr>}
+              {view.receipts.length === 0 && <tr><td colSpan={heads.length}><Empty title="Stok girişi yok" sub="Gelen partileri yukarıdan ekleyin." /></td></tr>}
               {view.receipts.map((r, i) => (
                 <tr key={r.id} className={cn('border-b border-gray-50', i % 2 === 1 && 'bg-gray-50/40')}>
                   <td className="px-4 py-3 text-[13px] font-semibold text-gray-900 whitespace-nowrap">{r.part_name || '—'}</td>
                   <td className={TD}>{r.product?.name ?? '—'}</td>
-                  <td className={TD}>{r.receipt_date ? fDate(r.receipt_date) : '—'}</td>
+                  {hasDate && <td className={TD}>{r.receipt_date ? fDate(r.receipt_date) : '—'}</td>}
                   <td className={cn(TD, 'text-right')}>{fN(r.units, 0)}</td>
                   <td className={cn(TD, 'text-right')}>{fN(balesOf(r.units, r.bales), 0)}</td>
                   <td className={cn(TD, 'text-right')}>{fN(r.gross_weight_kg, 0)}</td>
@@ -637,8 +668,8 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
                   <td className="px-2 text-right">
                     {writable && (
                       <button onClick={() => { if (confirm(`"${r.part_name || 'Giriş'}" silinsin mi?`)) del.mutate(r.id); }}
-                        className="text-[11px] text-gray-400 hover:text-red-500 transition-colors px-2 py-1 rounded-lg hover:bg-red-50" title="Sil">
-                        <HugeiconsIcon icon={Delete02Icon} size={13} />
+                        className="text-[11px] text-gray-400 hover:text-red-500 transition-colors p-2 rounded-lg hover:bg-red-50" title="Sil" aria-label="Sil">
+                        <HugeiconsIcon icon={Delete02Icon} size={15} />
                       </button>
                     )}
                   </td>
@@ -648,7 +679,7 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
             {view.receipts.length > 0 && (
               <tfoot>
                 <tr className="bg-gray-50/70 text-[12px] font-bold text-gray-900">
-                  <td className="px-4 py-3" colSpan={3}>Toplam</td>
+                  <td className="px-4 py-3" colSpan={hasDate ? 3 : 2}>Toplam</td>
                   <td className="px-4 py-3 text-right">{fN(s.units, 0)}</td>
                   <td className="px-4 py-3 text-right">{fN(s.bales, 0)}</td>
                   <td className="px-4 py-3 text-right">{fN(s.gross, 0)}</td>
@@ -700,6 +731,22 @@ function WagonsTab({ view }: { view: View }) {
   );
 }
 
+/** Aynı siparişin ardışık, tam dolu ve tek siparişli vagonları tek satırda toplanır (1–10 gibi) */
+type WagonRow = { kind: 'run'; from: number; to: number; slice: Wagon['slices'][number]; count: number; admt: number } | { kind: 'wagon'; w: Wagon };
+function groupWagons(wagons: Wagon[]): WagonRow[] {
+  const out: WagonRow[] = [];
+  for (const w of wagons) {
+    const simple = !w.shared && w.slices.length === 1 && w.units === UNITS_PER_WAGON;
+    const last = out[out.length - 1];
+    if (simple && last?.kind === 'run' && last.slice.order_id === w.slices[0].order_id && last.to === w.no - 1) {
+      last.to = w.no; last.count++; last.admt += w.slices[0].admt;
+    } else if (simple) {
+      out.push({ kind: 'run', from: w.no, to: w.no, slice: w.slices[0], count: 1, admt: w.slices[0].admt });
+    } else out.push({ kind: 'wagon', w });
+  }
+  return out;
+}
+
 function WagonTable({ title, wagons }: { title?: string; wagons: Wagon[] }) {
   const units = wagons.reduce((s, w) => s + w.units, 0);
   const admt = wagons.reduce((s, w) => s + w.slices.reduce((a, x) => a + x.admt, 0), 0);
@@ -722,20 +769,31 @@ function WagonTable({ title, wagons }: { title?: string; wagons: Wagon[] }) {
             </tr>
           </thead>
           <tbody>
-            {wagons.map(w => w.slices.map((s, j) => (
+            {groupWagons(wagons).map(r => r.kind === 'run' ? (
+              <tr key={`run-${r.from}`} className="border-b border-gray-50">
+                <td className="px-4 py-3 text-[13px] font-black text-gray-900 align-top whitespace-nowrap">{r.from === r.to ? r.from : `${r.from}–${r.to}`}</td>
+                <td className="px-4 py-3">
+                  <div className="text-[13px] font-semibold text-gray-900">{r.slice.customer_name}</div>
+                  <div className="text-[11px] font-mono text-gray-500">{r.slice.file_no}</div>
+                </td>
+                <td className={cn(TD, 'text-right font-semibold text-gray-900')}>{r.count * UNITS_PER_WAGON}</td>
+                <td className={cn(TD, 'text-right')}>{kg(r.admt)}</td>
+                <td className={TD}>{r.count > 1 && <span className="text-[11px] text-gray-500">{r.count} vagon × {UNITS_PER_WAGON} unit</span>}</td>
+              </tr>
+            ) : (() => { const w = r.w; return w.slices.map((s, j) => (
               <tr key={`${w.no}-${j}`} className={cn('border-b border-gray-50', w.shared && 'bg-violet-50/40')}>
                 {j === 0 && (
                   <td rowSpan={w.slices.length} className="px-4 py-3 text-[13px] font-black text-gray-900 align-top">{w.no}</td>
                 )}
                 <td className="px-4 py-3">
                   <div className="text-[13px] font-semibold text-gray-900">{s.customer_name}</div>
-                  <div className="text-[10px] font-mono text-gray-400">{s.file_no}</div>
+                  <div className="text-[11px] font-mono text-gray-500">{s.file_no}</div>
                 </td>
                 <td className={cn(TD, 'text-right font-semibold text-gray-900')}>{s.units}</td>
                 <td className={cn(TD, 'text-right')}>{kg(s.admt)}</td>
                 <td className={TD}>{wagonNote(w, j)}</td>
               </tr>
-            )))}
+            )); })())}
           </tbody>
           <tfoot>
             <tr className="bg-gray-50/70 text-[12px] font-bold text-gray-900">
