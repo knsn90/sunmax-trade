@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { dbErrorMessage } from '@/lib/dbErrors';
 import type { TradeFile } from '@/types/database';
 import type { TradeFileStatus } from '@/types/enums';
 import type {
@@ -125,7 +126,7 @@ export const tradeFileService = {
       query = query.in('status', statuses);
     }
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     if (data === null) throw new Error('Request aborted or timed out — please refresh');
     return data as unknown as TradeFile[];
   },
@@ -155,7 +156,7 @@ export const tradeFileService = {
     }
 
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     if (data === null) throw new Error('Request aborted or timed out — please refresh');
     return data as unknown as TradeFile[];
   },
@@ -186,7 +187,7 @@ export const tradeFileService = {
     if (search?.trim()) query = query.ilike('file_no', `${search.trim()}%`);
 
     const { data, error, count } = await query;
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return { data: (data ?? []) as unknown as TradeFile[], count: count ?? 0 };
   },
 
@@ -197,7 +198,7 @@ export const tradeFileService = {
       .eq('id', id)
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
 
     // Soft-delete edilmiş (çöp kutusuna atılmış) partileri ana dosyanın batch
     // listesinden çıkar — embed deleted_at'i filtrelemez, aksi halde silinen parti
@@ -248,10 +249,11 @@ export const tradeFileService = {
 
       if (!error) return data as TradeFile;
 
+      // file_no ya da (ana dosya, parti no) çakışması — ikisinde de sonraki numara denenir
       const isDup =
         (error as { code?: string }).code === '23505' &&
-        /file_no/.test(error.message ?? '');
-      if (!isDup) throw new Error(error.message);
+        /file_no|parent_batch_no/.test(error.message ?? '');
+      if (!isDup) throw new Error(dbErrorMessage(error));
 
       // Sonraki numarayı dene
       fileNo = bumpFileNo(fileNo);
@@ -293,7 +295,7 @@ export const tradeFileService = {
       .select(MUTATION_SELECT)
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     if (input.suppliers?.length) {
       await this.syncSuppliers(id, input.suppliers);
     }
@@ -305,22 +307,13 @@ export const tradeFileService = {
    * Mevcut satırlar tamamen silinip yeniden yazılır (delete + insert).
    * Sıralama `position` alanı ile yönetilir (1 = birincil tedarikçi).
    */
+  /** Tedarikçi listesini tek işlemde değiştirir (095: sync_trade_file_suppliers RPC). */
   async syncSuppliers(
     tradeFileId: string,
     rows: NonNullable<SaleConversionFormData['suppliers']>,
   ): Promise<void> {
-    const { error: delError } = await supabase
-      .from('trade_file_suppliers')
-      .delete()
-      .eq('trade_file_id', tradeFileId);
-    if (delError) throw new Error(delError.message);
-
-    if (rows.length === 0) return;
-
-    const payload = rows.map((r, idx) => ({
-      trade_file_id: tradeFileId,
+    const payload = rows.map((r) => ({
       supplier_id: r.supplier_id,
-      position: idx + 1,
       quantity_mt: r.quantity_mt,
       purchase_price: r.purchase_price,
       currency: r.currency,
@@ -328,11 +321,11 @@ export const tradeFileService = {
       freight_cost: r.freight_cost ?? 0,
       notes: r.notes ?? '',
     }));
-
-    const { error: insError } = await supabase
-      .from('trade_file_suppliers')
-      .insert(payload);
-    if (insError) throw new Error(insError.message);
+    const { error } = await supabase.rpc('sync_trade_file_suppliers', {
+      p_trade_file_id: tradeFileId,
+      p_rows: payload,
+    });
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   async convertToDelivery(
@@ -343,7 +336,7 @@ export const tradeFileService = {
     // yalnızca 'Satış'taki dosya 'Teslimat'a ilerler.
     const { data: current, error: curErr } = await supabase
       .from('trade_files').select('status').eq('id', id).single();
-    if (curErr) throw new Error(curErr.message);
+    if (curErr) throw new Error(dbErrorMessage(curErr));
     const curStatus = (current as { status: TradeFileStatus }).status;
     if (curStatus !== 'sale' && curStatus !== 'delivery' && curStatus !== 'completed') {
       throw new Error('Teslimat bilgisi yalnızca Satış, Teslimat veya Tamamlandı durumundaki dosyaya girilebilir.');
@@ -366,7 +359,7 @@ export const tradeFileService = {
       .select(MUTATION_SELECT)
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return data as TradeFile;
   },
 
@@ -393,7 +386,7 @@ export const tradeFileService = {
 
     const { error } = await supabase
       .from('trade_files').update(clean).eq('id', id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
 
     // Parti miktarı değişirse ana dosyanın teslim toplamını veritabanı trigger'ı
     // (fn_update_parent_delivered_admt, migration 088) yeniden hesaplar.
@@ -408,7 +401,7 @@ export const tradeFileService = {
         .eq('parent_file_id', id)
         .is('deleted_at', null)
         .or(`${k}.is.null,${k}.eq.`);
-      if (pErr) throw new Error(pErr.message);
+      if (pErr) throw new Error(dbErrorMessage(pErr));
     }
   },
 
@@ -421,7 +414,7 @@ export const tradeFileService = {
       .update({ pnl_data: pnlData })
       .eq('id', id);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   /** Soft-delete — çöp kutusuna taşı */
@@ -430,7 +423,7 @@ export const tradeFileService = {
       .from('trade_files')
       .update({ deleted_at: new Date().toISOString() })
       .eq('id', id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   /** Geri yükle — çöp kutusundan çıkar */
@@ -439,7 +432,7 @@ export const tradeFileService = {
       .from('trade_files')
       .update({ deleted_at: null })
       .eq('id', id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   /**
@@ -455,7 +448,7 @@ export const tradeFileService = {
         .select('id', { count: 'exact', head: true })
         .eq('trade_file_id', id)
         .is('deleted_at', null);
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(dbErrorMessage(error));
       return n ?? 0;
     };
     const [proformas, invoices, packingLists, transactions] = await Promise.all([
@@ -464,13 +457,17 @@ export const tradeFileService = {
     return { proformas, invoices, packingLists, transactions };
   },
 
-  /** Kalıcı sil — CASCADE ile tüm bağlı kayıtları da siler */
+  /**
+   * Kalıcı sil. Notlar, ekler, tedarikçiler, nakliye planı ve yükümlülükler dosyayla silinir;
+   * proforma / fatura / ambalaj listesi / işlemler SİLİNMEZ — bağlantıları kopar, çöpte
+   * olmayanlar "Eşlenmedi" işaretlenir (095).
+   */
   async hardDelete(id: string): Promise<void> {
     const { error } = await supabase
       .from('trade_files')
       .delete()
       .eq('id', id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   /**
@@ -479,33 +476,12 @@ export const tradeFileService = {
    * keepDocuments=true  → sadece dosya çöp kutusuna atılır, belgeler "Eşlenmedi" olarak işaretlenir
    */
   async deleteWithChoice(id: string, keepDocuments: boolean): Promise<void> {
-    const now = new Date().toISOString();
-
-    if (keepDocuments) {
-      // Belgeleri orphan olarak işaretle — çöp kutusuna atma, listede "Eşlenmedi" göster
-      const [r1, r2, r3, r4] = await Promise.all([
-        supabase.from('invoices').update({ is_orphaned: true, trade_file_id: null }).eq('trade_file_id', id),
-        supabase.from('proformas').update({ is_orphaned: true, trade_file_id: null }).eq('trade_file_id', id),
-        supabase.from('packing_lists').update({ is_orphaned: true, trade_file_id: null }).eq('trade_file_id', id),
-        supabase.from('transactions').update({ is_orphaned: true }).eq('trade_file_id', id),
-      ]);
-      const detachErr = r1.error ?? r2.error ?? r3.error ?? r4.error;
-      if (detachErr) throw new Error(detachErr.message);
-    } else {
-      // Tüm bağlı belgeleri de çöp kutusuna at
-      const [r1, r2, r3, r4] = await Promise.all([
-        supabase.from('invoices').update({ deleted_at: now }).eq('trade_file_id', id),
-        supabase.from('proformas').update({ deleted_at: now }).eq('trade_file_id', id),
-        supabase.from('packing_lists').update({ deleted_at: now }).eq('trade_file_id', id),
-        supabase.from('transactions').update({ deleted_at: now }).eq('trade_file_id', id),
-      ]);
-      const err = r1.error ?? r2.error ?? r3.error ?? r4.error;
-      if (err) throw new Error(err.message);
-    }
-
-    // Her iki durumda da dosyayı çöp kutusuna at
-    const { error } = await supabase.from('trade_files').update({ deleted_at: now }).eq('id', id);
-    if (error) throw new Error(error.message);
+    // Tek işlem: bir adım hata verirse hiçbiri uygulanmaz (095: delete_trade_file_with_choice RPC)
+    const { error } = await supabase.rpc('delete_trade_file_with_choice', {
+      p_id: id,
+      p_keep_documents: keepDocuments,
+    });
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   /** Çöp kutusundaki dosyaları listele */
@@ -515,7 +491,7 @@ export const tradeFileService = {
       .select(FILE_SELECT)
       .not('deleted_at', 'is', null)
       .order('deleted_at', { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return data as unknown as TradeFile[];
   },
 
@@ -524,7 +500,7 @@ export const tradeFileService = {
       .from('trade_files')
       .update({ revised_eta: data.revised_eta, delay_notes: data.delay_notes ?? null })
       .eq('id', id);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
   },
 
   async countByCustomer(customerId: string): Promise<number> {
@@ -532,7 +508,7 @@ export const tradeFileService = {
       .from('trade_files')
       .select('id', { count: 'exact', head: true })
       .eq('customer_id', customerId);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return count ?? 0;
   },
 
@@ -550,7 +526,7 @@ export const tradeFileService = {
       .select('*', { count: 'exact', head: true })
       .like('file_no', `%${prefix}%`);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return count ?? 0;
   },
 
@@ -585,7 +561,7 @@ export const tradeFileService = {
       .select(MUTATION_SELECT)
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     if (input.suppliers?.length) {
       await this.syncSuppliers(id, input.suppliers);
     }
@@ -607,7 +583,7 @@ export const tradeFileService = {
       .select(MUTATION_SELECT)
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
     return data as TradeFile;
   },
 
@@ -623,7 +599,7 @@ export const tradeFileService = {
       .select('id, file_no, status, parent_file_id')
       .single();
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(dbErrorMessage(error));
 
     // Parti durumu değişince ana dosyanın delivered_admt'si veritabanı trigger'ı ile
     // (fn_update_parent_delivered_admt, migration 088) yeniden hesaplanır.
