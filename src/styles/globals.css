@@ -89,3 +89,28 @@
     background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
   }
 }
+
+/* ── Sipariş ekranları — telefonda okunabilirlik (değerlendirme raporu) ──────
+   Tasarım sistemi 9–10px yazı ve 24–28px düğme kullanır (CLAUDE.md). Telefonda
+   bunlar okunması/dokunması zor kalır. Yalnız .tf-readable kapsayıcısı içinde ve
+   yalnız md altı ekranlarda: küçük yazılar en az 11px, küçük düğmelerin görünümü
+   aynı kalır ama dokunma alanı 40×40px'e büyür. Masaüstü değişmez. */
+@media (max-width: 767px) {
+  .tf-readable .text-\[8px\],
+  .tf-readable .text-\[9px\],
+  .tf-readable .text-\[10px\] {
+    font-size: 11px;
+  }
+  .tf-readable :is(button, a, [role='button']):is(.w-5, .w-6, .w-7, .h-5, .h-6, .h-7):not(.absolute):not(.fixed):not(.sticky) {
+    position: relative;
+  }
+  .tf-readable :is(button, a, [role='button']):is(.w-5, .w-6, .w-7, .h-5, .h-6, .h-7)::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+}

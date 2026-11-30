@@ -46,6 +46,8 @@ const accent = theme === 'donezo' ? '#dc2626' : '#2563eb';
 | Form label | `text-[11px] font-medium text-gray-500` (veya `text-[11px] text-gray-400`) |
 | Büyük sayısal değer (KPI) | `text-xl font-black` veya `text-2xl font-black` |
 
+> **Telefonda okunabilirlik:** Mobil sayfa kapsayıcısına `tf-readable` sınıfı eklenirse (`src/styles/globals.css`), md altı ekranlarda 8–10px yazılar 11px'e çıkar ve `w-5`…`w-7` / `h-5`…`h-7` düğmelerin dokunma alanı görünüm değişmeden 40×40px olur. Masaüstü etkilenmez. Sipariş listesi ve sipariş detayının mobil bölümlerinde açık.
+
 ### Kart / Konteyner
 
 ```tsx

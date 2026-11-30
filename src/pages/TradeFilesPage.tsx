@@ -412,7 +412,7 @@ export function TradeFilesPage() {
       {/* ══════════════════════════════════════════════════════════════
           MOBILE
       ══════════════════════════════════════════════════════════════ */}
-      <div className="md:hidden flex flex-col min-h-screen -mx-4" style={{ background: '#f7f9fc' }}>
+      <div className="tf-readable md:hidden flex flex-col min-h-screen -mx-4" style={{ background: '#f7f9fc' }}>
 
         {/* Hero */}
         {!searchOpen && (

@@ -1342,7 +1342,7 @@ export function TradeFileDetailPage() {
       {/* ══════════════════════════════════════════════════════════════
           MOBILE  (< md)
       ══════════════════════════════════════════════════════════════ */}
-      <div className="md:hidden pb-28">
+      <div className="tf-readable md:hidden pb-28">
         {/* Header card */}
         <div className="mx-4 mt-4 bg-white rounded-2xl shadow-sm overflow-hidden">
           {/* Üst çubuk: geri + durum */}
