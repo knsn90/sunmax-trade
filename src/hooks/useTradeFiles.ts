@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import type { TradeFileSort } from '@/lib/tradeFileSort';
 import { tradeFileService } from '@/services/tradeFileService';
 import type { TradeFile } from '@/types/database';
 import type { TradeFileStatus } from '@/types/enums';
@@ -37,7 +38,7 @@ const PAGE_SIZE_DEFAULT = 25;
  * Her sayfa bağımsız cache'lenir; sayfa değişince önceki veri korunur (keepPreviousData).
  */
 export function useTradeFilesPaginated(
-  filters?: { status?: TradeFileStatus; customerId?: string; search?: string },
+  filters?: { status?: TradeFileStatus; customerId?: string; search?: string; sort?: TradeFileSort },
   page = 1,
   pageSize = PAGE_SIZE_DEFAULT,
 ) {

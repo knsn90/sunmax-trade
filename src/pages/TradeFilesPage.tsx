@@ -1,8 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useHeaderAction } from '@/contexts/HeaderContext';
 import { useNavigate } from 'react-router-dom';
-import { useTradeFilesPaginated, useDeleteTradeFileWithChoice } from '@/hooks/useTradeFiles';
+import { useTradeFilesPaginated, useDeleteTradeFileWithChoice, tradeFileKeys } from '@/hooks/useTradeFiles';
+import { tradeFileService } from '@/services/tradeFileService';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DEFAULT_TRADE_FILE_SORT, nextSort, type TradeFileSort, type TradeFileSortKey } from '@/lib/tradeFileSort';
 import { DeleteTradeFileDialog } from '@/components/trade-files/DeleteTradeFileDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { canWrite } from '@/lib/permissions';
@@ -18,7 +23,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { FileActivityPopover } from '@/components/trade-files/FileActivityPopover';
 import { EntityAvatar } from '@/components/ui/shared';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowLeft01Icon, ArrowRight01Icon, Alert02Icon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, ArrowRight01Icon, Alert02Icon, ArrowUp01Icon, ArrowDown01Icon, ArrowUpDownIcon, Delete02Icon, FileExportIcon, Cancel01Icon } from '@hugeicons/core-free-icons';
 import { pageWindow } from '@/lib/pagination';
 
 // ─── Sayfalama: çok sayfada ilk/son + komşular, arada "…" ─────────────────────
@@ -196,8 +201,9 @@ const ROW_BG: Record<string, string> = {
   delivery:  'bg-[#0D9488]/[0.04] hover:bg-[#0D9488]/[0.07]',
 };
 
-function DesktopRow({ file, onClick, onEdit, onDelete, writable }: {
+function DesktopRow({ file, onClick, onEdit, onDelete, writable, selected, onToggle }: {
   file: TradeFile; onClick: () => void; onEdit: () => void; onDelete: () => void; writable: boolean;
+  selected: boolean; onToggle: () => void;
 }) {
   const { t } = useTranslation('tradeFiles');
   const { t: tc } = useTranslation('common');
@@ -206,9 +212,18 @@ function DesktopRow({ file, onClick, onEdit, onDelete, writable }: {
   const rowBg = ROW_BG[file.status] ?? 'hover:bg-[#FAF9F6]';
   return (
     <tr
-      className={`border-b border-[#F4F2EE] cursor-pointer transition-colors ${rowBg}`}
+      className={cn('border-b border-[#F4F2EE] cursor-pointer transition-colors', selected ? 'bg-[#F4F2EE]' : rowBg)}
       onClick={onClick}
     >
+      <td className="pl-4 pr-0 py-3.5 w-8" onClick={e => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggle}
+          aria-label={`${file.file_no} seç`}
+          className="h-4 w-4 rounded border-gray-300 cursor-pointer accent-gray-900"
+        />
+      </td>
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-3">
           <EntityAvatar name={custName} logoUrl={file.customer?.logo_url} size="sm" />
@@ -280,6 +295,11 @@ export function TradeFilesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TradeFileSort>(DEFAULT_TRADE_FILE_SORT);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const qc = useQueryClient();
   const { setAction } = useHeaderAction();
 
   // Arama debounce — 350ms sonra sunucuya gönder
@@ -289,12 +309,15 @@ export function TradeFilesPage() {
   }, [search]);
 
   // Filtre veya arama değişince ilk sayfaya dön
-  useEffect(() => { setPage(1); }, [filter, debouncedSearch]);
+  useEffect(() => { setPage(1); }, [filter, debouncedSearch, sort]);
+  // Seçim yalnız görünen sayfaya aittir — sayfa/filtre/sıra değişince temizlenir
+  useEffect(() => { setSelected(new Set()); }, [filter, debouncedSearch, sort, page]);
 
   const { data: pageResult, isLoading, isError, refetch } = useTradeFilesPaginated(
     {
       status: filter !== 'all' ? filter as import('@/types/enums').TradeFileStatus : undefined,
       search: debouncedSearch,
+      sort,
     },
     page,
     PAGE_SIZE,
@@ -327,6 +350,54 @@ export function TradeFilesPage() {
     );
     return () => setAction(null);
   }, [writable, accent, setAction]);
+
+  const selectedFiles = paged.filter(f => selected.has(f.id));
+  const allOnPageSelected = paged.length > 0 && selectedFiles.length === paged.length;
+
+  function toggleOne(id: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+  function toggleAll() {
+    setSelected(allOnPageSelected ? new Set() : new Set(paged.map(f => f.id)));
+  }
+
+  async function exportSelected() {
+    const XLSX = await import('xlsx');
+    const rows = selectedFiles.map(f => ({
+      'Dosya No': f.file_no,
+      'Müşteri': f.customer?.name ?? '',
+      'Ürün': f.product?.name ?? '',
+      'Tonaj': f.tonnage_mt ?? null,
+      'Birim': f.product?.unit ?? 'MT',
+      'Tarih': fDate(f.file_date),
+      'Durum': tc(`status.${f.status}` as `status.${string}`),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Dosyalar');
+    XLSX.writeFile(wb, `ticaret-dosyalari-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
+  // Toplu silme: her dosya kendi işleminde (RPC) çöpe atılır; biri hata verirse diğerleri etkilenmez
+  async function handleBulkDelete(keepDocuments: boolean) {
+    setBulkDeleting(true);
+    const failed: string[] = [];
+    for (const f of selectedFiles) {
+      try { await tradeFileService.deleteWithChoice(f.id, keepDocuments); }
+      catch { failed.push(f.file_no); }
+    }
+    setBulkDeleting(false);
+    setBulkDeleteOpen(false);
+    setSelected(new Set());
+    qc.invalidateQueries({ queryKey: tradeFileKeys.all });
+    const ok = selectedFiles.length - failed.length;
+    if (ok > 0) toast.success(`${ok} dosya çöp kutusuna taşındı`);
+    if (failed.length > 0) toast.error(`Silinemedi: ${failed.join(', ')}`);
+  }
 
   async function handleDeleteConfirm(keepDocuments: boolean) {
     if (!deleteTarget) return;
@@ -515,26 +586,88 @@ export function TradeFilesPage() {
           })}
         </div>
 
+        {selectedFiles.length > 0 && (
+          <div className="flex items-center gap-2 mb-3 px-4 h-11 bg-white rounded-full border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] w-fit">
+            <span className="text-[13px] font-semibold text-[#0A0A0A] pr-2">{selectedFiles.length} dosya seçildi</span>
+            <button
+              onClick={exportSelected}
+              className="flex items-center gap-1.5 text-[12px] font-semibold text-[#6F6F6F] hover:text-[#0A0A0A] px-3 py-1.5 rounded-full hover:bg-[#F4F2EE] transition-colors"
+            >
+              <HugeiconsIcon icon={FileExportIcon} size={14} strokeWidth={1.8} /> Excel'e Aktar
+            </button>
+            {writable && (
+              <button
+                onClick={() => setBulkDeleteOpen(true)}
+                className="flex items-center gap-1.5 text-[12px] font-semibold text-[#6F6F6F] hover:text-red-600 px-3 py-1.5 rounded-full hover:bg-red-50 transition-colors"
+              >
+                <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.8} /> Çöp Kutusuna At
+              </button>
+            )}
+            <button
+              onClick={() => setSelected(new Set())}
+              aria-label="Seçimi temizle"
+              className="ml-1 w-7 h-7 flex items-center justify-center rounded-full text-[#A8A8AD] hover:text-[#0A0A0A] hover:bg-[#F4F2EE] transition-colors"
+            >
+              <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
         <div className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
           <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full min-w-[720px]">
             <thead>
               <tr className="border-b border-[#F4F2EE]">
-                {[t('table.customerFileNo'), t('table.product'), t('table.tonnage'), tc('table.date'), tc('table.status'), ''].map(h => (
-                  <th key={h} className="px-4 py-3.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A8A8AD]">
-                    {h}
+                <th className="pl-4 pr-0 py-3.5 w-8">
+                  <input
+                    type="checkbox"
+                    checked={allOnPageSelected}
+                    ref={el => { if (el) el.indeterminate = selectedFiles.length > 0 && !allOnPageSelected; }}
+                    onChange={toggleAll}
+                    disabled={paged.length === 0}
+                    aria-label="Bu sayfadakilerin tümünü seç"
+                    className="h-4 w-4 rounded border-gray-300 cursor-pointer accent-gray-900"
+                  />
+                </th>
+                {([
+                  [t('table.customerFileNo'), 'file_no'],
+                  [t('table.product'), null],
+                  [t('table.tonnage'), 'tonnage_mt'],
+                  [tc('table.date'), 'file_date'],
+                  [tc('table.status'), 'status'],
+                  ['', null],
+                ] as [string, TradeFileSortKey | null][]).map(([h, key], i) => (
+                  <th
+                    key={i}
+                    className="px-4 py-3.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A8A8AD]"
+                    aria-sort={key && sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    {key ? (
+                      <button
+                        onClick={() => setSort(s => nextSort(s, key))}
+                        className={cn('inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[#0A0A0A] transition-colors', sort.key === key && 'text-[#0A0A0A]')}
+                      >
+                        {h}
+                        <HugeiconsIcon
+                          icon={sort.key !== key ? ArrowUpDownIcon : sort.dir === 'asc' ? ArrowUp01Icon : ArrowDown01Icon}
+                          size={12}
+                          strokeWidth={2}
+                          className={sort.key === key ? 'text-[#0A0A0A]' : 'text-[#C8C8CC]'}
+                        />
+                      </button>
+                    ) : h}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={6} className="py-16 text-center"><div className="inline-block w-5 h-5 border-2 border-[#ECECEC] rounded-full animate-spin" style={{ borderTopColor: accent }} /></td></tr>
+                <tr><td colSpan={7} className="py-16 text-center"><div className="inline-block w-5 h-5 border-2 border-[#ECECEC] rounded-full animate-spin" style={{ borderTopColor: accent }} /></td></tr>
               ) : isError ? (
-                <tr><td colSpan={6}><LoadError onRetry={() => refetch()} /></td></tr>
+                <tr><td colSpan={7}><LoadError onRetry={() => refetch()} /></td></tr>
               ) : paged.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-16 text-center text-[13px] text-[#A8A8AD]">
+                  <td colSpan={7} className="py-16 text-center text-[13px] text-[#A8A8AD]">
                     {t('empty.noRecords')}
                   </td>
                 </tr>
@@ -547,6 +680,8 @@ export function TradeFilesPage() {
                     onEdit={() => setEditFile(f)}
                     onDelete={() => setDeleteTarget(f)}
                     writable={writable}
+                    selected={selected.has(f.id)}
+                    onToggle={() => toggleOne(f.id)}
                   />
                 ))
               )}
@@ -572,6 +707,42 @@ export function TradeFilesPage() {
         editMode
         fileToEdit={editFile}
       />
+      <Dialog open={bulkDeleteOpen} onOpenChange={v => { if (!v && !bulkDeleting) setBulkDeleteOpen(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[15px]">{selectedFiles.length} dosyayı çöp kutusuna at</DialogTitle>
+          </DialogHeader>
+          <p className="text-[12px] text-gray-500 font-mono leading-relaxed">
+            {selectedFiles.map(f => f.file_no).join(', ')}
+          </p>
+          <p className="text-[12px] text-gray-500 mt-1">Bağlı proforma, fatura, ambalaj listesi ve mali işlemler ne olsun? Çöp kutusundan geri alınabilir.</p>
+          <div className="mt-2 space-y-2">
+            <button
+              onClick={() => handleBulkDelete(false)}
+              disabled={bulkDeleting}
+              className="w-full text-left px-4 py-3 rounded-xl border-2 border-red-200 bg-red-50 hover:bg-red-100 transition-colors disabled:opacity-50"
+            >
+              <p className="text-[13px] font-bold text-red-700">Belgelerle birlikte çöpe at</p>
+              <p className="text-[11px] text-red-500 mt-0.5">Dosyalar ve bağlı tüm belgeler çöp kutusuna taşınır.</p>
+            </button>
+            <button
+              onClick={() => handleBulkDelete(true)}
+              disabled={bulkDeleting}
+              className="w-full text-left px-4 py-3 rounded-xl border-2 border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors disabled:opacity-50"
+            >
+              <p className="text-[13px] font-bold text-gray-800">Yalnız dosyaları çöpe at</p>
+              <p className="text-[11px] text-gray-500 mt-0.5">Belgeler kalır, <span className="font-semibold text-orange-600">Eşlenmedi</span> olarak işaretlenir.</p>
+            </button>
+            <button
+              onClick={() => setBulkDeleteOpen(false)}
+              disabled={bulkDeleting}
+              className="w-full text-[12px] font-semibold text-gray-500 hover:text-gray-700 py-2 rounded-lg hover:bg-gray-50"
+            >
+              {bulkDeleting ? 'Siliniyor…' : 'Vazgeç'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {deleteTarget && (
         <DeleteTradeFileDialog
           open={!!deleteTarget}

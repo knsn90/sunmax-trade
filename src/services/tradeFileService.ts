@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { dbErrorMessage } from '@/lib/dbErrors';
+import { sortOrderClauses, type TradeFileSort } from '@/lib/tradeFileSort';
 import type { TradeFile } from '@/types/database';
 import type { TradeFileStatus } from '@/types/enums';
 import type {
@@ -166,10 +167,11 @@ export const tradeFileService = {
     status?: TradeFileStatus;
     customerId?: string;
     search?: string;
+    sort?: TradeFileSort;
     page: number;
     pageSize: number;
   }): Promise<{ data: TradeFile[]; count: number }> {
-    const { page, pageSize, status, customerId, search } = params;
+    const { page, pageSize, status, customerId, search, sort } = params;
     const from = (page - 1) * pageSize;
     const to   = from + pageSize - 1;
 
@@ -177,9 +179,12 @@ export const tradeFileService = {
       .from('trade_files')
       .select(FILE_SELECT_PAGINATED, { count: 'estimated' })  // exact → full table scan; estimated uses pg_stats
       .is('deleted_at', null)
-      .is('parent_file_id', null)
-      .order('created_at', { ascending: false })
-      .range(from, to);
+      .is('parent_file_id', null);
+
+    for (const o of sortOrderClauses(sort)) {
+      query = query.order(o.column, { ascending: o.ascending, nullsFirst: o.nullsFirst });
+    }
+    query = query.range(from, to);
 
     if (status) query = query.eq('status', status);
     if (customerId) query = query.eq('customer_id', customerId);
