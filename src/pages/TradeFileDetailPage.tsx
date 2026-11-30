@@ -36,6 +36,7 @@ import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
 import { OrderStockCard } from '@/components/trade-files/OrderStockCard';
 import { LogisticsCard } from '@/components/trade-files/LogisticsCard';
+import { FileHistoryCard } from '@/components/trade-files/FileHistoryCard';
 import { ActionItem, STATUS_META, AddDocMenu, DetailCard, PanelLabel, GroupLabel, KV, DocRow, PAGE_PRIMARY } from '@/components/trade-files/detail/primitives';
 import { BatchRollupRows } from '@/components/trade-files/detail/BatchRollupRows';
 import { PartilerCard, batchDeliveredAdmt } from '@/components/trade-files/detail/PartilerCard';
@@ -1496,6 +1497,7 @@ export function TradeFileDetailPage() {
         {partilerCard && <div className="mb-3">{partilerCard}</div>}
         {transportCard && <div className="mb-3">{transportCard}</div>}
         {notesCard}
+        <div className="mb-3"><FileHistoryCard fileId={file.id} /></div>
 
         </div>{/* end px-3 */}
       </div>{/* end md:hidden */}
@@ -1780,6 +1782,8 @@ export function TradeFileDetailPage() {
             {transportCard}
 
             {notesCard}
+
+            <FileHistoryCard fileId={file.id} />
 
           </div>{/* end RIGHT */}
       </div>{/* end desktop two-panel */}

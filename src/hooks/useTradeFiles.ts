@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import type { TradeFileSort } from '@/lib/tradeFileSort';
+import type { FileHistoryEntry } from '@/lib/fileHistory';
+import { supabase } from '@/services/supabase';
 import { tradeFileService } from '@/services/tradeFileService';
 import type { TradeFile } from '@/types/database';
 import type { TradeFileStatus } from '@/types/enums';
@@ -213,5 +215,24 @@ export function useChangeStatus() {
     onError: (err: Error) => {
       toast.error(err.message || 'Durum güncellenemedi');
     },
+  });
+}
+
+/**
+ * Dosyanın olay geçmişi (migration 098: trade_file_history). Dosya + bağlı belgeler,
+ * yalnız değişen alanlarla. Yönetici olmayan kullanıcılar da kendi şirketlerinin
+ * dosyalarında görür (ham audit_logs yine yalnız yöneticiye açık).
+ */
+export function useTradeFileHistory(fileId: string | undefined, limit = 200, enabled = true) {
+  return useQuery({
+    queryKey: [...tradeFileKeys.all, 'history', fileId, limit],
+    queryFn: async (): Promise<FileHistoryEntry[]> => {
+      const { data, error } = await supabase.rpc('trade_file_history', { p_file_id: fileId, p_limit: limit });
+      if (error) throw new Error(error.message);
+      return (data ?? []) as FileHistoryEntry[];
+    },
+    enabled: !!fileId && enabled,
+    retry: false,
+    staleTime: 1000 * 30,
   });
 }
