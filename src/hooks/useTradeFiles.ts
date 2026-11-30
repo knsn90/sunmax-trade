@@ -147,18 +147,6 @@ export function useSavePnl() {
   });
 }
 
-export function useDeleteTradeFile() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => tradeFileService.delete(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('File deleted');
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
-}
-
 export function useDeleteTradeFileWithChoice() {
   const qc = useQueryClient();
   return useMutation({

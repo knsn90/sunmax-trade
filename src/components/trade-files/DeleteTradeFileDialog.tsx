@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { tradeFileService } from '@/services/tradeFileService';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { TradeFile } from '@/types/database';
 import { AlertTriangle, Trash2, FolderX } from 'lucide-react';
@@ -15,10 +17,20 @@ interface Props {
 export function DeleteTradeFileDialog({ open, onClose, file, txnCount = 0, onConfirm, isDeleting }: Props) {
   useTheme();
 
-  const proformaCount  = file.proformas?.length  ?? 0;
-  const invoiceCount   = file.invoices?.length   ?? 0;
-  const packingCount   = file.packing_lists?.length ?? 0;
-  const hasDocuments   = proformaCount > 0 || invoiceCount > 0 || packingCount > 0 || txnCount > 0;
+  // Liste sorguları belge alt-kayıtlarını getirmiyor → gerçek sayıları diyalog açılınca çek.
+  const { data: linked, isLoading: countsLoading, isError: countsError } = useQuery({
+    queryKey: ['trade-file-linked-docs', file.id],
+    queryFn: () => tradeFileService.countLinkedDocuments(file.id),
+    enabled: open,
+    staleTime: 0,
+  });
+
+  const proformaCount  = Math.max(file.proformas?.length  ?? 0, linked?.proformas ?? 0);
+  const invoiceCount   = Math.max(file.invoices?.length   ?? 0, linked?.invoices ?? 0);
+  const packingCount   = Math.max(file.packing_lists?.length ?? 0, linked?.packingLists ?? 0);
+  const txnTotal       = Math.max(txnCount, linked?.transactions ?? 0);
+  // Sayım başarısız olursa güvenli taraf: seçimi yine de sor.
+  const hasDocuments   = countsError || proformaCount > 0 || invoiceCount > 0 || packingCount > 0 || txnTotal > 0;
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v && !isDeleting) onClose(); }}>
@@ -35,12 +47,17 @@ export function DeleteTradeFileDialog({ open, onClose, file, txnCount = 0, onCon
           </div>
         </DialogHeader>
 
-        {hasDocuments ? (
+        {countsLoading ? (
+          <div className="flex items-center justify-center gap-2 py-6">
+            <div className="w-4 h-4 border-2 border-gray-200 border-t-red-500 rounded-full animate-spin" />
+            <span className="text-[11px] text-gray-400">Bağlı belgeler kontrol ediliyor…</span>
+          </div>
+        ) : hasDocuments ? (
           <>
             {/* Bağlı belgeler özeti */}
             <div className="mt-2 px-4 py-3 bg-amber-50 rounded-xl border border-amber-100">
               <p className="text-[12px] font-semibold text-amber-800 mb-2">
-                Bu dosyaya bağlı belgeler mevcut:
+                {countsError ? 'Bağlı belgeler kontrol edilemedi — belgeler ne olsun?' : 'Bu dosyaya bağlı belgeler mevcut:'}
               </p>
               <div className="flex flex-wrap gap-2">
                 {proformaCount > 0 && (
@@ -58,9 +75,9 @@ export function DeleteTradeFileDialog({ open, onClose, file, txnCount = 0, onCon
                     {packingCount} Paketleme Listesi
                   </span>
                 )}
-                {txnCount > 0 && (
+                {txnTotal > 0 && (
                   <span className="px-2 py-1 bg-white rounded-lg text-[11px] font-semibold text-amber-700 border border-amber-200">
-                    {txnCount} Mali İşlem
+                    {txnTotal} Mali İşlem
                   </span>
                 )}
               </div>

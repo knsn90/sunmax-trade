@@ -436,6 +436,28 @@ export const tradeFileService = {
     if (error) throw new Error(error.message);
   },
 
+  /**
+   * Dosyaya bağlı, çöpte olmayan belge / işlem sayıları — silme diyaloğu
+   * "belgeler ne olsun?" seçimini gerçek veriye göre göstersin diye.
+   */
+  async countLinkedDocuments(id: string): Promise<{
+    proformas: number; invoices: number; packingLists: number; transactions: number;
+  }> {
+    const count = async (table: 'proformas' | 'invoices' | 'packing_lists' | 'transactions') => {
+      const { count: n, error } = await supabase
+        .from(table)
+        .select('id', { count: 'exact', head: true })
+        .eq('trade_file_id', id)
+        .is('deleted_at', null);
+      if (error) throw new Error(error.message);
+      return n ?? 0;
+    };
+    const [proformas, invoices, packingLists, transactions] = await Promise.all([
+      count('proformas'), count('invoices'), count('packing_lists'), count('transactions'),
+    ]);
+    return { proformas, invoices, packingLists, transactions };
+  },
+
   /** Kalıcı sil — CASCADE ile tüm bağlı kayıtları da siler */
   async hardDelete(id: string): Promise<void> {
     const { error } = await supabase

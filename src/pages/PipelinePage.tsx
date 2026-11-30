@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHeaderAction } from '@/contexts/HeaderContext';
 import { useNavigate } from 'react-router-dom';
-import { useTradeFiles, useDeleteTradeFile } from '@/hooks/useTradeFiles';
+import { useTradeFiles, useDeleteTradeFileWithChoice } from '@/hooks/useTradeFiles';
+import { DeleteTradeFileDialog } from '@/components/trade-files/DeleteTradeFileDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { canWrite } from '@/lib/permissions';
 import { PnlModal } from '@/components/pipeline/PnlModal';
@@ -245,7 +246,8 @@ export function PipelinePage() {
   const navigate  = useNavigate();
   const { profile } = useAuth();
   const { data: files = [], isLoading } = useTradeFiles();
-  const deleteFile = useDeleteTradeFile();
+  const deleteFile = useDeleteTradeFileWithChoice();
+  const [deleteTarget, setDeleteTarget] = useState<TradeFile | null>(null);
   const writable   = canWrite(profile?.role);
   const { accent } = useTheme();
 
@@ -292,8 +294,15 @@ export function PipelinePage() {
   const [page,        setPage]        = useState(1);
 
   const findFile = (id: string) => files.find((x) => x.id === id) ?? null;
+  // Belgeler ne olsun? sorusunu soran ortak silme diyaloğu (liste sayfasıyla aynı akış)
   function handleDelete(id: string) {
-    if (window.confirm(t('confirm.deleteFile'))) deleteFile.mutate(id);
+    const f = findFile(id);
+    if (f) setDeleteTarget(f);
+  }
+  async function handleDeleteConfirm(keepDocuments: boolean) {
+    if (!deleteTarget) return;
+    await deleteFile.mutateAsync({ id: deleteTarget.id, keepDocuments });
+    setDeleteTarget(null);
   }
 
   const filtered = useMemo(() => {
@@ -646,6 +655,15 @@ export function PipelinePage() {
       <ProformaModal     open={!!proformaFile}   onOpenChange={() => setProformaFile(null)} file={proformaFile} />
       <PackingListModal  open={!!packingFile}    onOpenChange={() => setPackingFile(null)}  file={packingFile} />
       <PnlModal          open={!!pnlFileId}      onOpenChange={(v) => { if (!v) setPnlFileId(null); }} fileId={pnlFileId} />
+      {deleteTarget && (
+        <DeleteTradeFileDialog
+          open={!!deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          file={deleteTarget}
+          onConfirm={handleDeleteConfirm}
+          isDeleting={deleteFile.isPending}
+        />
+      )}
     </>
   );
 }

@@ -531,7 +531,6 @@ export function TradeFilesPage() {
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
           file={deleteTarget}
-          txnCount={1}
           onConfirm={handleDeleteConfirm}
           isDeleting={deleteFile.isPending}
         />
