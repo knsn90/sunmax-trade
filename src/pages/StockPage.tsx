@@ -85,7 +85,6 @@ export function StockPage() {
   const view = useWarehouseView(data, warehouseId, productId);
   const warehouseName = data?.warehouses.find(w => w.id === warehouseId)?.name ?? '';
   const { data: settings } = useSettings();
-  const companyName = settings?.company_name ?? '';
 
   if (isLoading) return <LoadingSpinner />;
   if (error) {
@@ -142,11 +141,11 @@ export function StockPage() {
           </div>
             {view && (
               <div className="flex gap-2">
-                <button onClick={() => exportStockExcel(view, warehouseName).catch(() => toast.error('Excel hazırlanamadı'))}
+                <button onClick={() => exportStockExcel(view, warehouseName, settings?.company_name ?? '').catch(() => toast.error('Excel hazırlanamadı'))}
                   className="h-9 px-4 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold flex items-center gap-1.5 hover:bg-gray-50 shadow-sm">
                   <HugeiconsIcon icon={FileExportIcon} size={14} /> Excel'e aktar
                 </button>
-                <button onClick={() => printWagonPlan(view, warehouseName, companyName)}
+                <button onClick={() => printWagonPlan(view, warehouseName, settings)}
                   className="h-9 px-4 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold flex items-center gap-1.5 hover:bg-gray-50 shadow-sm">
                   <HugeiconsIcon icon={PrinterIcon} size={14} /> Vagon planı PDF
                 </button>

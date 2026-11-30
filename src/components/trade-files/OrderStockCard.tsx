@@ -41,6 +41,7 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
     productName: view.order.product_name,
     warehouseName: warehouses.find(w => w.id === warehouseId)?.name ?? '',
     companyName: settings?.company_name ?? '',
+    settings,
     stockTotal: view.summary.total,
     shortage: view.suff?.shortage ?? 0,
   } : null;
@@ -96,7 +97,7 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
           <div className="flex justify-end gap-2 pt-1 pb-2">
             <button onClick={() => { const r = report(); if (!r) return;
               // Pencere tıklama anında açılır; rapor kodu sonra yüklenir (Safari açılır pencere engeli)
-              const win = window.open('', '_blank', 'width=1010,height=860');
+              const win = window.open('', '_blank', 'width=1100,height=860');
               import('@/lib/stockReports').then(m => m.printOrderStatement(r, win))
                 .catch(() => { win?.close(); toast.error('Döküm hazırlanamadı'); }); }}
               className="h-8 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700 flex items-center gap-1.5">
