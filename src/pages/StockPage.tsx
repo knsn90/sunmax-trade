@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { fN, fDate } from '@/lib/formatters';
 import { PRIMARY_ACTION } from '@/lib/colors';
 import { LoadingSpinner } from '@/components/ui/shared';
+import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { useAuth } from '@/hooks/useAuth';
 import { canWrite } from '@/lib/permissions';
 import { useProducts } from '@/hooks/useEntities';
@@ -622,7 +623,10 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
               </select>
             ), 'col-span-2')}
             {field('Part adı', <input value={f.part_name} onChange={set('part_name')} placeholder="Part 5" className={inp} />)}
-            {field('Geliş tarihi', <input type="date" lang="tr" value={f.receipt_date} onChange={set('receipt_date')} className={inp} />)}
+            {field('Geliş tarihi', (
+              <MonoDatePicker value={f.receipt_date} onChange={v => setF(s => ({ ...s, receipt_date: v }))} placeholder="Tarih seçin"
+                className={cn(inp, 'w-full flex items-center justify-between overflow-hidden hover:bg-gray-50 transition-colors')} />
+            ))}
             {field('Unit', <input value={f.units} onChange={set('units')} placeholder="0" inputMode="numeric" className={cn(inp, 'text-right')} />)}
             {field('Balya', <input value={f.bales} onChange={set('bales')} placeholder={String(num(f.units) * BALES_PER_UNIT || 'unit × 8')} inputMode="numeric" className={cn(inp, 'text-right')} />)}
             {field('Brüt (kg)', <input value={f.gross} onChange={set('gross')} placeholder="0" inputMode="decimal" className={cn(inp, 'text-right')} />)}
