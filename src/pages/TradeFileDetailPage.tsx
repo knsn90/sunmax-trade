@@ -15,6 +15,8 @@ import { canWrite } from '@/lib/permissions';
 import { fN, fDate, fCurrency, fUSD } from '@/lib/formatters';
 import type { Invoice, PackingList, Proforma, Transaction, TradeFile } from '@/types/database';
 import type { TradeFileStatus, CurrencyCode } from '@/types/enums';
+import { TRADE_FILE_STATUSES } from '@/types/enums';
+import { canChangeStatus } from '@/lib/tradeFileStatus';
 import { ToSaleModal } from '@/components/trade-files/ToSaleModal';
 import { DeliveryModal } from '@/components/trade-files/DeliveryModal';
 import { NewFileModal } from '@/components/trade-files/NewFileModal';
@@ -1430,6 +1432,10 @@ export function TradeFileDetailPage() {
 
   function handleStatusChange(newStatus: string) {
     if (!newStatus || newStatus === file!.status) return;
+    if (!canChangeStatus(file!.status, newStatus as TradeFileStatus)) {
+      toast.error('Bu durum geçişine izin verilmiyor — geri alma tek adımda yapılır, iptal edilen dosya yalnızca Talep olarak yeniden açılır.');
+      return;
+    }
     if (newStatus === 'cancelled') {
       setCancelReasonText('');
       setCancelModalOpen(true);
@@ -1569,11 +1575,9 @@ export function TradeFileDetailPage() {
             value={file.status}
             onChange={(e) => { handleStatusChange(e.target.value); setActionsOpen(false); }}
           >
-            <option value="request">{tc('status.request')}</option>
-            <option value="sale">{tc('status.sale')}</option>
-            <option value="delivery">{tc('status.delivery')}</option>
-            <option value="completed">{tc('status.completed')}</option>
-            <option value="cancelled">{tc('status.cancelled')}</option>
+            {TRADE_FILE_STATUSES.map((s) => (
+              <option key={s} value={s} disabled={!canChangeStatus(file.status, s)}>{tc('status.' + s)}</option>
+            ))}
           </NativeSelect>
         </div>
       </div>
@@ -2439,11 +2443,9 @@ export function TradeFileDetailPage() {
                     value={file.status}
                     onChange={(e) => handleStatusChange(e.target.value)}
                   >
-                    <option value="request">{tc('status.request')}</option>
-                    <option value="sale">{tc('status.sale')}</option>
-                    <option value="delivery">{tc('status.delivery')}</option>
-                    <option value="completed">{tc('status.completed')}</option>
-                    <option value="cancelled">{tc('status.cancelled')}</option>
+                    {TRADE_FILE_STATUSES.map((s) => (
+                      <option key={s} value={s} disabled={!canChangeStatus(file.status, s)}>{tc('status.' + s)}</option>
+                    ))}
                   </NativeSelect>
                 </div>
               )}

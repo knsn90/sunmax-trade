@@ -333,10 +333,20 @@ export const tradeFileService = {
     id: string,
     input: DeliveryFormData,
   ): Promise<TradeFile> {
+    // Teslimat bilgisi düzenlenirken tamamlanmış dosya 'Teslimat'a geri düşmesin;
+    // yalnızca 'Satış'taki dosya 'Teslimat'a ilerler.
+    const { data: current, error: curErr } = await supabase
+      .from('trade_files').select('status').eq('id', id).single();
+    if (curErr) throw new Error(curErr.message);
+    const curStatus = (current as { status: TradeFileStatus }).status;
+    if (curStatus !== 'sale' && curStatus !== 'delivery' && curStatus !== 'completed') {
+      throw new Error('Teslimat bilgisi yalnızca Satış, Teslimat veya Tamamlandı durumundaki dosyaya girilebilir.');
+    }
+
     const { data, error } = await supabase
       .from('trade_files')
       .update({
-        status: 'delivery' as TradeFileStatus,
+        ...(curStatus === 'sale' ? { status: 'delivery' as TradeFileStatus } : {}),
         delivered_admt: input.delivered_admt,
         gross_weight_kg: input.gross_weight_kg,
         packages: input.packages,
@@ -375,27 +385,12 @@ export const tradeFileService = {
     }
     if (Object.keys(clean).length === 0) return;
 
-    const { data: updated, error } = await supabase
-      .from('trade_files').update(clean).eq('id', id).select('parent_file_id').single();
+    const { error } = await supabase
+      .from('trade_files').update(clean).eq('id', id);
     if (error) throw new Error(error.message);
 
-    // Parti miktarı değiştiyse ana dosyanın teslim toplamını yeniden hesapla (changeStatus ile aynı kural)
-    const parentId = (updated as { parent_file_id: string | null } | null)?.parent_file_id;
-    if (parentId && ('delivered_admt' in clean || 'tonnage_mt' in clean)) {
-      const { data: siblings } = await supabase
-        .from('trade_files')
-        .select('status, tonnage_mt, delivered_admt')
-        .eq('parent_file_id', parentId)
-        .is('deleted_at', null);
-      if (siblings) {
-        const delivered = siblings
-          .filter(b => b.status !== 'cancelled')
-          .reduce((sum: number, b: { tonnage_mt: number | null; delivered_admt: number | null }) =>
-            sum + (b.delivered_admt && b.delivered_admt > 0 ? b.delivered_admt : (b.tonnage_mt ?? 0)), 0);
-        await supabase.from('trade_files')
-          .update({ delivered_admt: delivered > 0 ? delivered : null }).eq('id', parentId);
-      }
-    }
+    // Parti miktarı değişirse ana dosyanın teslim toplamını veritabanı trigger'ı
+    // (fn_update_parent_delivered_admt, migration 088) yeniden hesaplar.
 
     if (!propagate) return;
     for (const [k, v] of Object.entries(clean)) {
@@ -602,32 +597,8 @@ export const tradeFileService = {
 
     if (error) throw new Error(error.message);
 
-    // Parti tamamlandığında / iptal edildiğinde ana dosyanın delivered_admt'sini güncelle
-    const parentId = (data as TradeFile & { parent_file_id: string | null }).parent_file_id;
-    if (parentId) {
-      // Tüm kardeş partileri çek
-      const { data: siblings } = await supabase
-        .from('trade_files')
-        .select('id, status, tonnage_mt, delivered_admt')
-        .eq('parent_file_id', parentId);
-
-      if (siblings) {
-        // Detay sayfasıyla tutarlı: iptal edilmemiş TÜM partiler sayılır (sadece completed değil).
-        // Gerçek teslim ADMT'si (delivered_admt) varsa onu, yoksa planlanan tonnage_mt'yi kullan.
-        const delivered = siblings
-          .filter((b) => b.status !== 'cancelled')
-          .reduce(
-            (s: number, b: { tonnage_mt: number | null; delivered_admt: number | null }) =>
-              s + (b.delivered_admt && b.delivered_admt > 0 ? b.delivered_admt : (b.tonnage_mt ?? 0)),
-            0,
-          );
-
-        await supabase
-          .from('trade_files')
-          .update({ delivered_admt: delivered > 0 ? delivered : null })
-          .eq('id', parentId);
-      }
-    }
+    // Parti durumu değişince ana dosyanın delivered_admt'si veritabanı trigger'ı ile
+    // (fn_update_parent_delivered_admt, migration 088) yeniden hesaplanır.
 
     return data as TradeFile;
   },
