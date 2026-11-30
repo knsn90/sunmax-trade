@@ -17,6 +17,72 @@ import type { TradeFile } from '@/types/database';
 import { useTheme } from '@/contexts/ThemeContext';
 import { FileActivityPopover } from '@/components/trade-files/FileActivityPopover';
 import { EntityAvatar } from '@/components/ui/shared';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { ArrowLeft01Icon, ArrowRight01Icon, Alert02Icon } from '@hugeicons/core-free-icons';
+import { pageWindow } from '@/lib/pagination';
+
+// ─── Sayfalama: çok sayfada ilk/son + komşular, arada "…" ─────────────────────
+function Pager({ current, total, accent, onPage, compact }: {
+  current: number; total: number; accent: string; onPage: (p: number) => void; compact?: boolean;
+}) {
+  if (total <= 1) return null;
+  const size = compact ? 'w-7 h-7' : 'w-8 h-8';
+  const idle = compact ? 'bg-white text-gray-400 border border-gray-200' : 'bg-[#F4F2EE] text-[#8A8A8E] hover:bg-[#EAE7E0]';
+  const arrow = (dir: -1 | 1) => {
+    const target = current + dir;
+    const disabled = target < 1 || target > total;
+    return (
+      <button
+        type="button"
+        onClick={() => !disabled && onPage(target)}
+        disabled={disabled}
+        aria-label={dir < 0 ? 'Önceki sayfa' : 'Sonraki sayfa'}
+        className={cn(size, 'rounded-full flex items-center justify-center transition-all disabled:opacity-30', idle)}
+      >
+        <HugeiconsIcon icon={dir < 0 ? ArrowLeft01Icon : ArrowRight01Icon} size={14} />
+      </button>
+    );
+  };
+  return (
+    <nav aria-label="Sayfalama" className="flex items-center justify-center gap-1.5">
+      {arrow(-1)}
+      {pageWindow(current, total).map((p, i) => p === 'gap' ? (
+        <span key={`gap-${i}`} className="w-5 text-center text-[11px] text-gray-400" aria-hidden>…</span>
+      ) : (
+        <button
+          key={p}
+          type="button"
+          onClick={() => onPage(p)}
+          aria-label={`Sayfa ${p}`}
+          aria-current={p === current ? 'page' : undefined}
+          className={cn(size, 'rounded-full text-[11px] font-bold transition-all', p === current ? 'text-white shadow-sm' : idle)}
+          style={p === current ? { background: accent } : {}}
+        >
+          {p}
+        </button>
+      ))}
+      {arrow(1)}
+    </nav>
+  );
+}
+
+/** Liste yüklenemediğinde gösterilir — boş liste ile karıştırılmasın diye ayrı durum. */
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center justify-center py-16 text-gray-400">
+      <HugeiconsIcon icon={Alert02Icon} size={32} className="mb-2 text-amber-500 opacity-70" />
+      <p className="text-sm font-medium text-gray-500">Dosyalar yüklenemedi</p>
+      <p className="text-xs mt-1">Bağlantınızı kontrol edip tekrar deneyin.</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 text-[11px] font-semibold text-gray-500 hover:text-gray-700 transition-colors px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200"
+      >
+        Tekrar dene
+      </button>
+    </div>
+  );
+}
 
 // ─── Status meta ───────────────────────────────────────────────────────────────
 const STATUS_META: Record<string, { dot: string; text: string }> = {
@@ -225,7 +291,7 @@ export function TradeFilesPage() {
   // Filtre veya arama değişince ilk sayfaya dön
   useEffect(() => { setPage(1); }, [filter, debouncedSearch]);
 
-  const { data: pageResult, isLoading } = useTradeFilesPaginated(
+  const { data: pageResult, isLoading, isError, refetch } = useTradeFilesPaginated(
     {
       status: filter !== 'all' ? filter as import('@/types/enums').TradeFileStatus : undefined,
       search: debouncedSearch,
@@ -346,6 +412,8 @@ export function TradeFilesPage() {
             <div className="flex justify-center py-16">
               <div className="w-5 h-5 border-2 border-gray-200 border-t-red-500 rounded-full animate-spin" />
             </div>
+          ) : isError ? (
+            <LoadError onRetry={() => refetch()} />
           ) : paged.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-gray-400">
               <MoreVertical className="h-8 w-8 mb-2 opacity-30" />
@@ -368,20 +436,8 @@ export function TradeFilesPage() {
         </div>
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-1.5 py-4">
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-              <button
-                key={p}
-                onClick={() => setPage(p)}
-                className={cn(
-                  'w-7 h-7 rounded-full text-[11px] font-bold transition-all',
-                  p === currentPage ? 'text-white shadow-sm scale-110' : 'bg-white text-gray-400 border border-gray-200'
-                )}
-                style={p === currentPage ? { background: accent } : {}}
-              >
-                {p}
-              </button>
-            ))}
+          <div className="py-4">
+            <Pager current={currentPage} total={totalPages} accent={accent} onPage={setPage} compact />
           </div>
         )}
         <div className="h-24" />
@@ -474,6 +530,8 @@ export function TradeFilesPage() {
             <tbody>
               {isLoading ? (
                 <tr><td colSpan={6} className="py-16 text-center"><div className="inline-block w-5 h-5 border-2 border-[#ECECEC] rounded-full animate-spin" style={{ borderTopColor: accent }} /></td></tr>
+              ) : isError ? (
+                <tr><td colSpan={6}><LoadError onRetry={() => refetch()} /></td></tr>
               ) : paged.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-[13px] text-[#A8A8AD]">
@@ -497,20 +555,8 @@ export function TradeFilesPage() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-1.5 py-4 border-t border-[#F4F2EE]">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={cn(
-                    'w-8 h-8 rounded-full text-[11px] font-bold transition-all',
-                    p === currentPage ? 'text-white' : 'bg-[#F4F2EE] text-[#8A8A8E] hover:bg-[#EAE7E0]'
-                  )}
-                  style={p === currentPage ? { background: accent } : {}}
-                >
-                  {p}
-                </button>
-              ))}
+            <div className="py-4 border-t border-[#F4F2EE]">
+              <Pager current={currentPage} total={totalPages} accent={accent} onPage={setPage} />
             </div>
           )}
         </div>

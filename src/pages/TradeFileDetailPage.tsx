@@ -303,6 +303,8 @@ export function TradeFileDetailPage() {
   const isBatch    = !!file.parent_file_id;                          // bu dosya bir alt parti mi?
   const isPartial  = !isBatch && (file.batches?.length ?? 0) > 0;   // ana dosyada parti var mı?
   const canCreateProforma = file.status !== 'cancelled' && !isPartial && !isBatch;
+  // Yeni belge oluşturmak yazma yetkisi ister; partili ana dosyada yalnız parti belgeleri listelenir (okuma)
+  const showDocActions = canCreateDocs && (writable || isPartial);
   // Partiler kartı: parti varsa her zaman; parti yokken sadece satış aşamasında ve yazma yetkisiyle
   // ('Yeni Parti' kısmi sevkiyat girişi — daha önce sadece Teslimat formundaki gizli seçenekti).
   const showPartilerCard = !isBatch && ((file.batches?.length ?? 0) > 0 || (writable && file.status === 'sale'));
@@ -866,6 +868,7 @@ export function TradeFileDetailPage() {
   }
 
   function confirmCancellation() {
+    if (!cancelReasonText.trim()) return;
     changeStatus.mutate({ id: file!.id, status: 'cancelled', cancelReason: cancelReasonText.trim() });
     setCancelModalOpen(false);
   }
@@ -952,16 +955,17 @@ export function TradeFileDetailPage() {
           label={file.dropbox_folder_url ? 'Dropbox ●' : 'Dropbox'}
           onClick={() => { setActionsOpen(false); handleOpenDropbox(); }}
         />
-        {(canCreateDocs || canCreateProforma) && <PanelLabel className="px-3">Belgeler</PanelLabel>}
-        {canCreateDocs && (
+        {(showDocActions || (writable && canCreateProforma)) && <PanelLabel className="px-3">Belgeler</PanelLabel>}
+        {showDocActions && (
           <>
+            {/* Partili dosyada belgeler alt partilerde — masaüstüyle aynı: parti listesini açar */}
             <ActionItem icon={<Receipt className="h-4 w-4" />} label={t('detail.actions.commercialInvoice')}
-              onClick={() => { setActionsOpen(false); setEditInvoice(null); setInvoiceOpen(true); }} />
+              onClick={() => { setActionsOpen(false); if (isPartial) { setBatchDocsType('invoice'); setBatchDocsOpen(true); } else { setEditInvoice(null); setInvoiceOpen(true); } }} />
             <ActionItem icon={<Package className="h-4 w-4" />} label={t('detail.actions.packingList')}
-              onClick={() => { setActionsOpen(false); setEditPL(null); setPackingOpen(true); }} />
+              onClick={() => { setActionsOpen(false); if (isPartial) { setBatchDocsType('packing_list'); setBatchDocsOpen(true); } else { setEditPL(null); setPackingOpen(true); } }} />
           </>
         )}
-        {canCreateProforma && (
+        {writable && canCreateProforma && (
           <ActionItem icon={<FileText className="h-4 w-4" />} label={t('detail.actions.proformaInvoice')}
             onClick={() => { setActionsOpen(false); setEditPI(null); setProformaOpen(true); }} />
         )}
@@ -1179,8 +1183,8 @@ export function TradeFileDetailPage() {
         <ApprovalActions table="proformas" id={pi.id} currentStatus={pi.doc_status ?? 'draft'} />
         {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPI(pi); setProformaOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
         {settings && (<button onClick={() => printProforma(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-        {settings && (<button disabled={dropboxUploadingId === pi.id} onClick={() => handleUploadToDropbox(pi.id, `${pi.proforma_no}`, generateProformaHtml(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-        {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePI.mutate(pi.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+        {writable && settings && (<button disabled={dropboxUploadingId === pi.id} onClick={() => handleUploadToDropbox(pi.id, `${pi.proforma_no}`, generateProformaHtml(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePI.mutate(pi.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1" aria-label={tc('btn.delete')}><Trash2 className="h-3 w-3" /></button>)}
       </DocRow>
     ))}
     {file.invoices?.filter(i => i.invoice_type === 'sale').map((inv) => (
@@ -1188,7 +1192,7 @@ export function TradeFileDetailPage() {
         <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
         {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditSaleInvoice(inv); setSaleInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
         {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-        {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
       </DocRow>
     ))}
     {file.invoices?.filter(i => i.invoice_type === 'commercial').map((inv) => (
@@ -1196,8 +1200,8 @@ export function TradeFileDetailPage() {
         <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
         {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditInvoice(inv); setInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
         {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-        {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-        {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deleteInv.mutate(inv.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+        {writable && settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deleteInv.mutate(inv.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1" aria-label={tc('btn.delete')}><Trash2 className="h-3 w-3" /></button>)}
       </DocRow>
     ))}
     {totalInvRow}
@@ -1207,8 +1211,8 @@ export function TradeFileDetailPage() {
         <ApprovalActions table="packing_lists" id={pl.id} currentStatus={pl.doc_status ?? 'draft'} />
         {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPL(pl); setPackingOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
         {settings && (<button onClick={() => printPackingList(pl, settings, (pl.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-        {settings && (<button disabled={dropboxUploadingId === pl.id} onClick={() => handleUploadToDropbox(pl.id, `${pl.packing_list_no}`, generatePackingListHtml(pl, settings, (pl.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-        {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePL.mutate(pl.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+        {writable && settings && (<button disabled={dropboxUploadingId === pl.id} onClick={() => handleUploadToDropbox(pl.id, `${pl.packing_list_no}`, generatePackingListHtml(pl, settings, (pl.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePL.mutate(pl.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1" aria-label={tc('btn.delete')}><Trash2 className="h-3 w-3" /></button>)}
       </DocRow>
     ))}
       </div>
@@ -1279,6 +1283,7 @@ export function TradeFileDetailPage() {
       <button
         className="w-full flex items-center justify-between px-2 py-2 mb-2 rounded-xl hover:bg-gray-100/60 transition-colors"
         onClick={() => toggleCard('transport')}
+        aria-expanded={!collapsed.transport}
       >
         <div className="flex items-center gap-2.5">
           <Truck className="h-4 w-4 text-gray-400" />
@@ -1316,7 +1321,12 @@ export function TradeFileDetailPage() {
         completionChecks={completionChecks} accent={accent}
         onAdd={doc => {
           setCompletionBlockerOpen(false);
-          if (doc === 'purchase' || doc === 'sale') navigate('/accounting', { state: { newInvoice: doc, returnTo: `/files/${file!.id}` } });
+          // Eksik fatura sayfadan çıkmadan, sipariş detayındaki modallarla eklenir
+          if (doc === 'purchase') {
+            if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('purchase'); }
+            else setPurchaseInvOpen(true);
+          }
+          else if (doc === 'sale') { setEditSaleInvoice(null); setSaleInvoiceOpen(true); }
           else if (doc === 'proforma') { setEditPI(null); setProformaOpen(true); }
           else if (doc === 'packing') { setEditPL(null); setPackingOpen(true); }
           else { setEditInvoice(null); setInvoiceOpen(true); }
@@ -1350,12 +1360,15 @@ export function TradeFileDetailPage() {
                     onKeyDown={e => { if (e.key === 'Enter') handleSaveFileNo(); if (e.key === 'Escape') setEditingFileNo(false); }}
                     autoFocus
                   />
-                  <button onClick={handleSaveFileNo} className="text-[10px] text-green-600 font-semibold">✓</button>
-                  <button onClick={() => setEditingFileNo(false)} className="text-[10px] text-gray-400">✕</button>
+                  <button onClick={handleSaveFileNo} aria-label="Dosya numarasını kaydet" className="text-[10px] text-green-600 font-semibold">✓</button>
+                  <button onClick={() => setEditingFileNo(false)} aria-label="Vazgeç" className="text-[10px] text-gray-400">✕</button>
                 </div>
               ) : (
-                <button
+                !writable ? (
+                  <span className="text-[10px] font-mono text-gray-400 tracking-wider">{file.file_no}</span>
+                ) : <button
                   onClick={() => { setFileNoInput(file.file_no); setEditingFileNo(true); }}
+                  aria-label="Dosya numarasını düzenle"
                   className="text-[10px] font-mono text-gray-400 tracking-wider flex items-center gap-1 group"
                 >
                   {file.file_no}
@@ -1524,12 +1537,15 @@ export function TradeFileDetailPage() {
                       onKeyDown={e => { if (e.key === 'Enter') handleSaveFileNo(); if (e.key === 'Escape') setEditingFileNo(false); }}
                       autoFocus
                     />
-                    <button onClick={handleSaveFileNo} className="text-[10px] text-green-600 font-semibold px-1">✓</button>
-                    <button onClick={() => setEditingFileNo(false)} className="text-[10px] text-gray-400 px-1">✕</button>
+                    <button onClick={handleSaveFileNo} aria-label="Dosya numarasını kaydet" className="text-[10px] text-green-600 font-semibold px-1">✓</button>
+                    <button onClick={() => setEditingFileNo(false)} aria-label="Vazgeç" className="text-[10px] text-gray-400 px-1">✕</button>
                   </div>
                 ) : (
-                  <button
+                  !writable ? (
+                    <span className="text-[11px] font-mono text-gray-400">{file.file_no}</span>
+                  ) : <button
                     onClick={() => { setFileNoInput(file.file_no); setEditingFileNo(true); }}
+                    aria-label="Dosya numarasını düzenle"
                     className="text-[11px] font-mono text-gray-400 hover:text-gray-600 flex items-center gap-1 group"
                   >
                     {file.file_no}
@@ -1618,14 +1634,14 @@ export function TradeFileDetailPage() {
                       : <p className="text-[10px] text-gray-400">Klasör oluştur / aç</p>}
                   </div>
                 </button>
-                {(canCreateDocs || (writable && canCreateProforma)) && <PanelLabel className="px-5">Belgeler</PanelLabel>}
-                {canCreateDocs && (
+                {(showDocActions || (writable && canCreateProforma)) && <PanelLabel className="px-5">Belgeler</PanelLabel>}
+                {showDocActions && (
                   <>
                     {/* Ticari Fatura: partial dosyada batch listesi, değilse yeni oluştur */}
                     <button
                       onClick={() => isPartial
                         ? (setBatchDocsType('invoice'), setBatchDocsOpen(true))
-                        : (writable && (setEditInvoice(null), setInvoiceOpen(true)))
+                        : (setEditInvoice(null), setInvoiceOpen(true))
                       }
                       className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors group text-left"
                     >
@@ -1641,7 +1657,7 @@ export function TradeFileDetailPage() {
                     <button
                       onClick={() => isPartial
                         ? (setBatchDocsType('packing_list'), setBatchDocsOpen(true))
-                        : (writable && (setEditPL(null), setPackingOpen(true)))
+                        : (setEditPL(null), setPackingOpen(true))
                       }
                       className="w-full flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50 transition-colors group text-left"
                     >

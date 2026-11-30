@@ -86,9 +86,16 @@ export function DetailCard({
       <div
         className={cn(
           'px-4 md:px-6 py-3 md:py-4 flex items-center justify-between gap-2 border-b border-[#F4F2EE]',
-          onToggle && 'cursor-pointer select-none',
+          onToggle && 'cursor-pointer select-none focus-visible:outline-none focus-visible:bg-gray-50',
         )}
         onClick={onToggle}
+        role={onToggle ? 'button' : undefined}
+        tabIndex={onToggle ? 0 : undefined}
+        aria-expanded={onToggle ? !collapsed : undefined}
+        onKeyDown={onToggle ? e => {
+          // Yalnız başlığın kendisi odaktayken; içteki butonların Enter/Space'i karışmasın
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); }
+        } : undefined}
       >
         <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
           {icon && <span className="text-gray-400 shrink-0">{icon}</span>}

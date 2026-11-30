@@ -49,8 +49,15 @@ export function PartilerCard({
     <div className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
       {/* Header */}
       <div
-        className={cn('px-6 py-4 border-b border-[#F4F2EE] flex items-center justify-between', onToggle ? 'cursor-pointer select-none' : '')}
+        className={cn('px-4 md:px-6 py-3 md:py-4 border-b border-[#F4F2EE] flex items-center justify-between', onToggle ? 'cursor-pointer select-none focus-visible:outline-none focus-visible:bg-gray-50' : '')}
         onClick={onToggle}
+        role={onToggle ? 'button' : undefined}
+        tabIndex={onToggle ? 0 : undefined}
+        aria-expanded={onToggle ? !collapsed : undefined}
+        onKeyDown={onToggle ? e => {
+          // Yalnız başlığın kendisi odaktayken; içteki butonların Enter/Space'i karışmasın
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); }
+        } : undefined}
       >
         <div className="flex items-center gap-2.5">
           <Layers className="h-4 w-4 text-gray-400" />
