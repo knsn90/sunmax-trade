@@ -39,6 +39,9 @@ export interface TransportPlate {
   load_status?: 'planned' | 'pending' | 'loaded';
   loaded_date?: string | null;
   bales?: number | null;
+  /** Demuraj takibi (094): varış limanında boşaltma, boş konteyner iadesi */
+  discharge_date?: string | null;
+  empty_return_date?: string | null;
   notified_groups: string[];
   created_at: string;
 }

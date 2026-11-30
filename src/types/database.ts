@@ -277,6 +277,21 @@ export interface TradeFile extends Timestamps {
   partial_shipment?: 'allowed' | 'not' | null;
   place_of_payment?: string | null;
   buyer_commercial_id?: string | null;
+  // Lojistik takibi (094) — ayrı sorguyla okunur (LogisticsCard), detay select'inde yok
+  lc_number?: string | null;
+  lc_issuing_bank?: string | null;
+  lc_amount?: number | null;
+  lc_expiry_date?: string | null;
+  lc_latest_shipment_date?: string | null;
+  origin_cert_no?: string | null;
+  origin_cert_date?: string | null;
+  inspection_company?: string | null;
+  inspection_cert_no?: string | null;
+  customs_declaration_no?: string | null;
+  customs_declaration_date?: string | null;
+  notify_party?: string | null;
+  free_days?: number | null;
+  demurrage_rate?: number | null;
   // Delivery phase
   delivered_admt: number | null;
   gross_weight_kg: number | null;

@@ -36,6 +36,7 @@ import { activeBatches, rollupBatches } from '@/lib/batchRollup';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
 import { OrderStockCard } from '@/components/trade-files/OrderStockCard';
+import { LogisticsCard } from '@/components/trade-files/LogisticsCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
 import { ExportWorkspace } from '@/components/esenkim/ExportWorkspace';
 import { generateExportDocs } from '@/services/esenkimExportService';
@@ -1026,6 +1027,10 @@ export function TradeFileDetailPage() {
   const stockCard = !isBatch && !isExport && ['sale', 'delivery', 'completed'].includes(file.status)
     ? <OrderStockCard fileId={file.id} writable={writable} />
     : null;
+  // Lojistik takibi (akreditif, belge/gümrük, demuraj) — iki profilde de
+  const logisticsCard = ['sale', 'delivery', 'completed'].includes(file.status)
+    ? <LogisticsCard file={file} writable={writable} isPartial={isPartial} isExport={isExport} />
+    : null;
   const financialSummary = showFinancials ? (
     <FinancialSummary
       saleTxns={fileTxns.filter(t => t.transaction_type === 'sale_inv')}
@@ -1974,6 +1979,7 @@ export function TradeFileDetailPage() {
 
         {vehicleListCard && <div className="mb-3">{vehicleListCard}</div>}
         {stockCard && <div className="mb-3">{stockCard}</div>}
+        {logisticsCard && <div className="mb-3">{logisticsCard}</div>}
 
         {/* ── Documents ────────────────────────────────────────────────── */}
         {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (
@@ -2649,6 +2655,8 @@ export function TradeFileDetailPage() {
             {vehicleListCard}
 
             {stockCard}
+
+            {logisticsCard}
 
             {/* Documents */}
             {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (

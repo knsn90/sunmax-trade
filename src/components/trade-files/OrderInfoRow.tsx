@@ -61,6 +61,21 @@ export const ORDER_FIELD_DEFS: Record<OrderInfoField, FieldDef> = {
   ] },
   place_of_payment:      { label: 'Ödeme Yeri',        type: 'text', hint: 'Boşsa Istanbul, Turkey' },
   buyer_commercial_id:   { label: 'Alıcı Ticari ID',   type: 'text' },
+  // Lojistik takibi (094)
+  lc_number:               { label: 'Akreditif No',        type: 'text' },
+  lc_issuing_bank:         { label: 'Açan Banka',          type: 'text' },
+  lc_amount:               { label: 'Akreditif Tutarı',    type: 'number', decimals: 2 },
+  lc_expiry_date:          { label: 'Son Geçerlilik',      type: 'date', hint: 'Belgelerin bankaya ibraz edilebileceği son gün' },
+  lc_latest_shipment_date: { label: 'Son Yükleme Tarihi',  type: 'date', hint: 'Konşimento tarihi bu günü geçmemeli' },
+  origin_cert_no:          { label: 'Menşe Şahadetnamesi', type: 'text' },
+  origin_cert_date:        { label: 'Menşe Tarihi',        type: 'date' },
+  inspection_company:      { label: 'Gözetim Firması',     type: 'text', hint: 'örn. SGS, Bureau Veritas, Intertek' },
+  inspection_cert_no:      { label: 'Gözetim Sertifika No', type: 'text' },
+  customs_declaration_no:  { label: 'Gümrük Beyanname No', type: 'text' },
+  customs_declaration_date:{ label: 'Beyanname Tarihi',    type: 'date' },
+  notify_party:            { label: 'Notify Party',        type: 'text', hint: 'Konşimentoda bildirilecek taraf' },
+  free_days:               { label: 'Serbest Gün',         type: 'number', hint: 'Hattın verdiği serbest süre (gün)' },
+  demurrage_rate:          { label: 'Günlük Demuraj (USD)', type: 'number', decimals: 2, hint: 'Konteyner başına, serbest süre aşılınca' },
   transport_mode:    {
     label: 'Yükleme Türü', type: 'select', hint: 'Plaka / vagon no ve belgelerdeki araç etiketi buna göre değişir',
     options: [

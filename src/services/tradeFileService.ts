@@ -35,6 +35,11 @@ export const ORDER_INFO_FIELDS = [
   // İhracat belge bilgileri (export_container profili)
   'goods_description', 'packing_description', 'country_of_origin', 'insurance_terms',
   'partial_shipment', 'place_of_payment', 'buyer_commercial_id',
+  // Lojistik takibi (094) — akreditif, belge/gümrük, demuraj (iki profilde de)
+  'lc_number', 'lc_issuing_bank', 'lc_amount', 'lc_expiry_date', 'lc_latest_shipment_date',
+  'origin_cert_no', 'origin_cert_date', 'inspection_company', 'inspection_cert_no',
+  'customs_declaration_no', 'customs_declaration_date', 'notify_party',
+  'free_days', 'demurrage_rate',
 ] as const;
 export type OrderInfoField = (typeof ORDER_INFO_FIELDS)[number];
 /** Partilerin boş alanlarına yayılabilen metin alanları (tarih/sayı parti bazlıdır, yayılmaz). */
@@ -42,6 +47,7 @@ export const ORDER_INFO_TEXT_FIELDS = [
   'septi_ref', 'insurance_tr', 'insurance_ir', 'bl_number', 'proforma_ref', 'customer_ref',
   'vessel_name', 'payment_terms', 'incoterms', 'port_of_loading', 'port_of_discharge',
   'booking_no', 'voyage_no', 'transshipment', 'final_delivery', 'equipment', 'carrier_name',
+  'lc_number', 'lc_issuing_bank', 'notify_party', 'inspection_company',
 ] as const;
 
 // Minimal select for paginated list page (TradeFilesPage) — sadece gösterilen alanlar
