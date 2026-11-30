@@ -9,7 +9,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import {
   KanbanIcon, Files01Icon, Invoice01Icon, ChartLineData01Icon, UserGroupIcon,
   PackageIcon, Settings01Icon, DashboardSquare01Icon, Home01Icon, Activity01Icon,
-  Tag01Icon, TradeUpIcon, Building06Icon, Delete02Icon,
+  Tag01Icon, TradeUpIcon, Building06Icon, Delete02Icon, WarehouseIcon,
 } from '@hugeicons/core-free-icons';
 
 interface NavItem {
@@ -44,6 +44,7 @@ export function Sidebar() {
         { to: '/pipeline',   labelKey: 'items.pipeline',   icon: <HugeiconsIcon icon={KanbanIcon} size={16} /> },
         { to: '/files',      labelKey: 'items.allFiles',   icon: <HugeiconsIcon icon={Files01Icon} size={16} /> },
         { to: '/price-list', labelKey: 'items.priceList',  icon: <HugeiconsIcon icon={Tag01Icon} size={16} /> },
+        { to: '/stock',      labelKey: 'items.stock',      icon: <HugeiconsIcon icon={WarehouseIcon} size={16} /> },
       ],
     },
     {

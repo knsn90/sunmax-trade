@@ -15,6 +15,7 @@
     "pipeline": "Pipeline",
     "allFiles": "All Files",
     "priceList": "Price List",
+    "stock": "Stock",
     "documents": "Documents",
     "accounting": "Accounting",
     "journalLedger": "Journal Ledger",
@@ -46,6 +47,7 @@
       "trash": "Trash",
       "profile": "Profile",
       "priceList": "Price List",
+      "stock": "Stock",
       "activity": "Activity Log"
     },
     "refreshRates": "Refresh rates",

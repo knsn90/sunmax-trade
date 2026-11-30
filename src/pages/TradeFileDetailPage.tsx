@@ -33,6 +33,7 @@ import { buildConsolidatedPackingList, buildConsolidatedInvoice } from '@/lib/co
 import { activeBatches, rollupBatches } from '@/lib/batchRollup';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
+import { OrderStockCard } from '@/components/trade-files/OrderStockCard';
 import { useDocProfile } from '@/hooks/useDocProfile';
 import { ExportWorkspace } from '@/components/esenkim/ExportWorkspace';
 import { generateExportDocs } from '@/services/esenkimExportService';
@@ -1019,6 +1020,10 @@ export function TradeFileDetailPage() {
         ? <ExportWorkspace file={file} writable={writable} onLinkFolder={() => setDropboxPickerOpen(true)} />
         : <VehicleListCard file={file} writable={writable} />)
     : null;
+  // Stok kartı: ana sipariş (parti değil), SUNPLUS akışı (Esenkim ihracat profili hariç)
+  const stockCard = !isBatch && !isExport && ['sale', 'delivery', 'completed'].includes(file.status)
+    ? <OrderStockCard fileId={file.id} writable={writable} />
+    : null;
   const financialSummary = showFinancials ? (
     <FinancialSummary
       saleTxns={fileTxns.filter(t => t.transaction_type === 'sale_inv')}
@@ -1963,6 +1968,7 @@ export function TradeFileDetailPage() {
         )}
 
         {vehicleListCard && <div className="mb-3">{vehicleListCard}</div>}
+        {stockCard && <div className="mb-3">{stockCard}</div>}
 
         {/* ── Documents ────────────────────────────────────────────────── */}
         {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (
@@ -2638,6 +2644,8 @@ export function TradeFileDetailPage() {
             )}
 
             {vehicleListCard}
+
+            {stockCard}
 
             {/* Documents */}
             {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (

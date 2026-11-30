@@ -19,7 +19,7 @@ export function useUpsertPlan(tradeFileId: string) {
   return useMutation({
     mutationFn: (values: Parameters<typeof transportService.upsertPlan>[1]) =>
       transportService.upsertPlan(tradeFileId, values),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); qc.invalidateQueries({ queryKey: ['stock'] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 }
@@ -29,7 +29,7 @@ export function useUpdateChecklist(tradeFileId: string, planId: string) {
   return useMutation({
     mutationFn: (flags: Parameters<typeof transportService.updateChecklist>[1]) =>
       transportService.updateChecklist(planId, flags),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); qc.invalidateQueries({ queryKey: ['stock'] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 }
@@ -40,6 +40,7 @@ export function useAddPlates(tradeFileId: string, planId: string) {
     mutationFn: (plateNos: string[]) => transportService.addPlates(planId, plateNos),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY(tradeFileId) });
+      qc.invalidateQueries({ queryKey: ['stock'] });
       toast.success('Plakalar eklendi');
     },
     onError: (e: Error) => toast.error(e.message),
@@ -51,7 +52,7 @@ export function useUpdatePlate(tradeFileId: string) {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<TransportPlate> }) =>
       transportService.updatePlate(id, values),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); qc.invalidateQueries({ queryKey: ['stock'] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 }
@@ -60,7 +61,7 @@ export function useDeletePlate(tradeFileId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => transportService.deletePlate(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); qc.invalidateQueries({ queryKey: ['stock'] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 }
@@ -70,7 +71,7 @@ export function useUpsertNotification(tradeFileId: string) {
   return useMutation({
     mutationFn: ({ planId, group, text }: { planId: string; group: string; text: string }) =>
       transportService.upsertNotification(planId, group, text),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY(tradeFileId) }); qc.invalidateQueries({ queryKey: ['stock'] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 }

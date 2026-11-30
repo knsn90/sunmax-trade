@@ -18,6 +18,7 @@ import {
 } from '@/pages/StubPages';
 import { DocumentsPage } from '@/pages/DocumentsPage';
 import { PriceListPage } from '@/pages/PriceListPage';
+import { StockPage } from '@/pages/StockPage';
 import { TenantManagementPage } from '@/pages/TenantManagementPage';
 import { ViewAsPage } from '@/pages/ViewAsPage';
 import { TrashPage } from '@/pages/TrashPage';
@@ -64,6 +65,7 @@ export const router = createBrowserRouter([
       { path: 'contacts', element: <ContactsPage /> },
       { path: 'products', element: <ProductsPage /> },
       { path: 'price-list', element: <PriceListPage /> },
+      { path: 'stock', element: <StockPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'trash',   element: <TrashPage /> },
       {

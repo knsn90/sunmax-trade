@@ -20,6 +20,7 @@ import { OcrButton } from '@/components/ui/OcrButton';
 import { parsePLExcel, downloadPLTemplate } from '@/lib/excelImport';
 import type { OcrResult } from '@/lib/openai';
 import { cn } from '@/lib/utils';
+import { LOAD_STATUS_META, type LoadStatus } from '@/lib/stock';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Add01Icon, Cancel01Icon, DeliveryTruck01Icon, TrainIcon } from '@hugeicons/core-free-icons';
 import { toast } from 'sonner';
@@ -142,6 +143,8 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
     { reels: 0, admt: 0, gross: 0 },
   );
   const admtChk = checkAdmt(file.delivered_admt, tot.admt);
+  // Stok takibindeki (depoya bağlı) satırlarda durum + yükleme tarihi sütunları
+  const stockTracked = rows.some(r => !!r.warehouse_id);
 
   async function addRow() {
     const plates = splitVehicleNos(draft.plate);
@@ -159,6 +162,7 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
         : fresh;
       await transportService.addPlates(target.id, items, start);
       await qc.invalidateQueries({ queryKey: ['transport_plan', file.id] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
       setDraft({ plate: '', reels: '', admt: '', gross: '' });
       plateInputRef.current?.focus();
     } catch (e) {
@@ -184,7 +188,7 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
 
       {(rows.length > 0 || writable) && (
         <div className="overflow-x-auto rounded-lg border border-[#F0EEEA]">
-          <table className="w-full min-w-[460px] text-[12px]">
+          <table className={cn('w-full text-[12px]', stockTracked ? 'min-w-[680px]' : 'min-w-[460px]')}>
             <thead>
               <tr className="bg-gray-50/70">
                 <th className={cn(th, 'w-7 text-left')}>#</th>
@@ -192,6 +196,8 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
                 <th className={cn(th, 'w-[84px] text-right')}>{units.count}</th>
                 <th className={cn(th, 'w-[92px] text-right')}>{units.qty}</th>
                 <th className={cn(th, 'w-[104px] text-right')}>Brüt (KG)</th>
+                {stockTracked && <th className={cn(th, 'w-[112px] text-left')}>Durum</th>}
+                {stockTracked && <th className={cn(th, 'w-[124px] text-left')}>Tarih</th>}
                 <th className="w-7" />
               </tr>
             </thead>
@@ -219,6 +225,35 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
                       ? <Cell numeric value={r.gross_weight_kg ?? 0} onCommit={v => patch(r.id, { gross_weight_kg: num(v) })} />
                       : <span className="block text-right px-1">{fN(r.gross_weight_kg ?? 0, 0)}</span>}
                   </td>
+                  {stockTracked && (
+                    <td className="px-1 py-1">
+                      {writable ? (
+                        <select
+                          value={r.load_status ?? 'loaded'}
+                          onChange={e => patch(r.id, { load_status: e.target.value as LoadStatus })}
+                          className={cn('w-full h-7 rounded-md bg-gray-50 hover:bg-gray-100 px-1.5 text-[11px] font-semibold outline-none', LOAD_STATUS_META[r.load_status ?? 'loaded'].text)}
+                        >
+                          {(Object.keys(LOAD_STATUS_META) as LoadStatus[]).map(k => <option key={k} value={k}>{LOAD_STATUS_META[k].label}</option>)}
+                        </select>
+                      ) : (
+                        <span className={cn('text-[10px] font-semibold px-1', LOAD_STATUS_META[r.load_status ?? 'loaded'].text)}>{LOAD_STATUS_META[r.load_status ?? 'loaded'].label}</span>
+                      )}
+                    </td>
+                  )}
+                  {stockTracked && (
+                    <td className="px-1 py-1">
+                      {writable ? (
+                        <input
+                          type="date"
+                          value={r.loaded_date ?? ''}
+                          onChange={e => patch(r.id, { loaded_date: e.target.value || null })}
+                          className="w-full h-7 rounded-md bg-gray-50 hover:bg-gray-100 px-1.5 text-[11px] font-semibold text-gray-700 outline-none"
+                        />
+                      ) : (
+                        <span className="text-[11px] px-1 text-gray-600">{r.loaded_date ?? '—'}</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-1 text-center">
                     {writable && (
                       <button type="button" onClick={() => deletePlate.mutate(r.id)} className="text-gray-300 hover:text-red-500 transition-colors" title="Satırı sil">
@@ -258,6 +293,7 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
                       />
                     </td>
                   ))}
+                  {stockTracked && <td colSpan={2} />}
                   <td className="px-1 text-center">
                     <button
                       type="button"
@@ -280,6 +316,7 @@ export function VehiclePlatesRow({ file, writable, hideLabel = false }: { file: 
                   <td className="px-2 py-1.5 text-right">{fN(tot.reels, 0)}</td>
                   <td className={cn('px-2 py-1.5 text-right', admtChk.diverges && 'text-red-600')}>{fN(tot.admt, 3)}</td>
                   <td className="px-2 py-1.5 text-right">{fN(tot.gross, 0)}</td>
+                  {stockTracked && <td colSpan={2} />}
                   <td />
                 </tr>
               </tfoot>
@@ -340,6 +377,7 @@ export function VehicleListCard({ file, writable }: { file: TradeFile; writable:
         reels: r.reels, admt: r.admt, gross_weight_kg: r.gross_weight_kg,
       })));
       await qc.invalidateQueries({ queryKey: ['transport_plan', file.id] });
+      qc.invalidateQueries({ queryKey: ['stock'] });
       toast.success(`${fresh.length} yeni satır eklendi${known.length ? `, ${known.length} satır güncellendi` : ''}`);
     } catch (e) {
       toast.error((e as Error).message);

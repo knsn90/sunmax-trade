@@ -34,6 +34,11 @@ export interface TransportPlate {
   truck_plate?: string | null;
   net_weight_kg?: number | null;
   tare_kg?: number | null;
+  /** Stok takibi (085): depo, yükleme durumu, yükleme tarihi, balya (boşsa unit × 8) */
+  warehouse_id?: string | null;
+  load_status?: 'planned' | 'pending' | 'loaded';
+  loaded_date?: string | null;
+  bales?: number | null;
   notified_groups: string[];
   created_at: string;
 }

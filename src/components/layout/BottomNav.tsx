@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
 import {
   Home, BarChart3, FileText, LayoutDashboard, MoreHorizontal,
-  Receipt, Users, Box, Settings, X, Activity, Tag, TrendingUp,
+  Receipt, Users, Box, Settings, X, Activity, Tag, TrendingUp, Warehouse,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -21,6 +21,7 @@ const moreItems = [
   { to: '/contacts',    label: 'Kişiler',       icon: Users },
   { to: '/products',    label: 'Ürünler',       icon: Box },
   { to: '/price-list',  label: 'Fiyat Listesi', icon: Tag },
+  { to: '/stock',       label: 'Stok',          icon: Warehouse },
   { to: '/settings',    label: 'Ayarlar',       icon: Settings },
 ];
 

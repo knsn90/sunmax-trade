@@ -15,6 +15,7 @@
     "pipeline": "Süreç Takibi",
     "allFiles": "Tüm Dosyalar",
     "priceList": "Fiyat Listesi",
+    "stock": "Stok",
     "documents": "Belgeler",
     "accounting": "Muhasebe",
     "journalLedger": "Yevmiye Defteri",
@@ -46,6 +47,7 @@
       "trash": "Çöp Kutusu",
       "profile": "Profil",
       "priceList": "Fiyat Listesi",
+      "stock": "Stok",
       "activity": "Aktivite Kaydı"
     },
     "refreshRates": "Kurları yenile",
