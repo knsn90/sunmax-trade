@@ -5,6 +5,7 @@ import type { TradeFileStatus } from '@/types/enums';
 import type { NewTradeFileFormData, SaleConversionFormData, DeliveryFormData } from '@/types/forms';
 import type { PnlData } from '@/types/database';
 import { toast } from 'sonner';
+import i18n from 'i18next';
 import { useAuth } from '@/hooks/useAuth';
 
 export const tradeFileKeys = {
@@ -87,7 +88,7 @@ export function useCreateTradeFile() {
       tradeFileService.create({ ...data, tenantId: profile?.tenant_id ?? null }),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`File ${file.file_no} created`);
+      toast.success(`${file.file_no} dosyası oluşturuldu`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -100,7 +101,7 @@ export function useConvertToSale() {
       tradeFileService.convertToSale(id, data),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`${file.file_no} converted to sale`);
+      toast.success(`${file.file_no} satışa çevrildi`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -128,7 +129,7 @@ export function useConvertToDelivery() {
       tradeFileService.convertToDelivery(id, data),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`${file.file_no} delivery recorded`);
+      toast.success(`${file.file_no} teslimat bilgisi kaydedildi`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -141,7 +142,7 @@ export function useSavePnl() {
       tradeFileService.updatePnl(id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('P&L saved');
+      toast.success('Kâr/zarar kaydedildi');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -167,7 +168,7 @@ export function useUpdateSaleDetails() {
       tradeFileService.updateSaleDetails(id, data),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`${file.file_no} sale details updated`);
+      toast.success(`${file.file_no} satış bilgileri güncellendi`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -180,7 +181,7 @@ export function useUpdateFileInfo() {
       tradeFileService.updateFileInfo(id, data),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`${file.file_no} updated`);
+      toast.success(`${file.file_no} güncellendi`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -193,7 +194,7 @@ export function useNoteDelay() {
       tradeFileService.noteDelay(id, { revised_eta, delay_notes }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('Delay noted');
+      toast.success('Gecikme kaydedildi');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -206,7 +207,7 @@ export function useChangeStatus() {
       tradeFileService.changeStatus(id, status, cancelReason),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`Durum değiştirildi: ${file.status}`);
+      toast.success(`Durum değiştirildi: ${i18n.t('common:status.' + file.status)}`);
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Durum güncellenemedi');

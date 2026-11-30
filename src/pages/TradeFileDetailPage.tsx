@@ -137,7 +137,7 @@ function Section({
   return (
     <div data-anchor={anchor} className={cn(
       'rounded-2xl bg-white shadow-sm overflow-hidden mb-3',
-      accent ? 'ring-1 ring-brand-200' : '',
+      accent ? 'ring-1 ring-[#1e3a8a]/20' : '',
     )}>
       <div
         className={cn('flex items-center justify-between px-4 py-3 border-b border-[#F4F2EE]', collapsible ? 'cursor-pointer select-none' : '')}
@@ -293,7 +293,7 @@ function DocRow({
           <div className="flex items-center gap-2 mt-0.5">
             <DocStatusBadge status={status as any} />
             {date && <span className="text-[10px] text-gray-400">{date}</span>}
-            {amount && <span className="text-[11px] font-bold text-brand-600">{amount}</span>}
+            {amount && <span className="text-[11px] font-bold text-[#1e3a8a]">{amount}</span>}
           </div>
         </div>
         {open ? <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
@@ -1206,7 +1206,8 @@ export function TradeFileDetailPage() {
                   }
                 }}
                 disabled={changeStatus.isPending}
-                className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-red-500 hover:bg-red-600 transition-colors disabled:opacity-50"
+                className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ background: PAGE_PRIMARY }}
               >
                 {changeStatus.isPending ? '…' : 'Evet, Geri Al'}
               </button>
@@ -1902,7 +1903,7 @@ export function TradeFileDetailPage() {
                     href={`https://magicport.ai/vessels?search=${encodeURIComponent(file.vessel_name)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-blue-600 hover:underline font-medium"
+                    className="flex items-center gap-1 text-[#1e3a8a] hover:underline font-medium"
                     onClick={e => e.stopPropagation()}
                   >
                     {file.vessel_name}
@@ -2218,8 +2219,8 @@ export function TradeFileDetailPage() {
                     className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors"
                     title="Ana dosyaya git"
                   >
-                    <Layers className="h-2.5 w-2.5 text-blue-600" />
-                    <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wide">Alt Parti</span>
+                    <Layers className="h-2.5 w-2.5 text-[#1e3a8a]" />
+                    <span className="text-[9px] font-bold text-[#1e3a8a] uppercase tracking-wide">Alt Parti</span>
                     <span className="text-[9px] font-mono text-blue-800 font-semibold">← {parentFileNo}</span>
                   </button>
                 )}
@@ -2547,7 +2548,7 @@ export function TradeFileDetailPage() {
                           {[...file.suppliers!].sort((a, b) => a.position - b.position).map((s) => (
                             <div key={s.id} className="flex items-center justify-between bg-gray-50 rounded-md px-2 py-1.5">
                               <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shrink-0">
+                                <div className="w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0" style={{ background: PAGE_PRIMARY }}>
                                   {s.position}
                                 </div>
                                 {s.supplier && (
@@ -3030,7 +3031,7 @@ export function TradeFileDetailPage() {
               >
                 <div>
                   <p className="text-[13px] font-semibold text-gray-800">{batch.file_no}</p>
-                  <p className="text-[10px] text-gray-400">{batch.tonnage_mt ? `${batch.tonnage_mt} ${tUnit}` : ''} · {batch.status}</p>
+                  <p className="text-[10px] text-gray-400">{batch.tonnage_mt ? `${batch.tonnage_mt} ${tUnit}` : ''} · {tc('status.' + batch.status)}</p>
                 </div>
                 <span className="text-[10px] font-mono text-gray-300 group-hover:text-gray-500">Seç →</span>
               </button>

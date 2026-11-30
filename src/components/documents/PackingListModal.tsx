@@ -27,6 +27,8 @@ import { OcrButton } from '@/components/ui/OcrButton';
 import { SmartFill } from '@/components/ui/SmartFill';
 import { FileText } from 'lucide-react';
 import type { OcrResult } from '@/lib/openai';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { PRIMARY_ACTION } from '@/lib/colors';
 
 interface PackingListModalProps {
   open: boolean;
@@ -86,7 +88,8 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
     resolver: zodResolver(packingListSchema),
   });
 
-  const { register, handleSubmit, formState: { errors }, reset, setValue, control } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, reset, setValue, control } = form;
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
   const transportMode = useWatch({ control, name: 'transport_mode' }) ?? 'truck';
   const unitLabel     = useWatch({ control, name: 'unit_label' }) ?? 'Reels';
   const qtyUnit       = useWatch({ control, name: 'qty_unit' }) ?? 'ADMT';
@@ -253,12 +256,12 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
     e.target.value = '';
     try {
       const imported = await parsePLExcel(f);
-      if (!imported.length) { toast.error('No rows found in file'); return; }
+      if (!imported.length) { toast.error('Dosyada satır bulunamadı'); return; }
       setRows(imported);
       setValue('items', imported);
-      toast.success(`${imported.length} rows imported`);
+      toast.success(`${imported.length} satır içe aktarıldı`);
     } catch {
-      toast.error('Could not parse file. Please use the Excel template.');
+      toast.error('Dosya okunamadı. Lütfen Excel şablonunu kullanın.');
     }
   }
 
@@ -332,7 +335,7 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
   if (!file && !packingList) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent size="preview" layout="split">
         <DialogHeader>
           <div className="flex flex-wrap items-start justify-between gap-2 pr-8">
@@ -403,9 +406,9 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
                 </FormGroup>
                 <FormGroup label="Transport Mode">
                   <NativeSelect {...register('transport_mode')}>
-                    <option value="truck">By Truck</option>
-                    <option value="railway">By Railway</option>
-                    <option value="sea">By Sea</option>
+                    <option value="truck">Kamyon</option>
+                    <option value="railway">Demiryolu</option>
+                    <option value="sea">Deniz</option>
                   </NativeSelect>
                 </FormGroup>
                 <FormGroup label="Description">
@@ -428,7 +431,7 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
               {/* ── Unit selectors ── */}
               <div className="flex items-center gap-4 mb-2 px-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Count Unit</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Sayım Birimi</span>
                   <div className="flex gap-1">
                     {UNIT_LABELS.map(lbl => (
                       <button
@@ -447,7 +450,7 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Qty Unit</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Miktar Birimi</span>
                   <div className="flex gap-1">
                     {QTY_UNITS.map(u => (
                       <button
@@ -563,8 +566,8 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
                   </Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-                  <Button type="submit" disabled={saving || admtChk.diverges} className="!bg-[#1e3a8a] !border-[#1e3a8a] hover:!bg-[#1e40af]">
+                  <Button type="button" variant="outline" onClick={() => guardedOpenChange(false)}>İptal</Button>
+                  <Button type="submit" disabled={saving || admtChk.diverges} className="hover:opacity-90" style={{ background: PRIMARY_ACTION, borderColor: PRIMARY_ACTION }}>
                     {saving ? 'Saving…' : isEdit ? 'Update Packing List' : 'Save Packing List'}
                   </Button>
                 </div>
@@ -583,7 +586,7 @@ export function PackingListModal({ open, onOpenChange, file, packingList }: Pack
                 type="button"
                 onClick={handlePrintPreview}
                 className="h-7 px-3 rounded-lg text-[11px] font-bold text-white flex items-center gap-1.5 hover:opacity-90 transition-opacity"
-                style={{ background: '#1e3a8a' }}
+                style={{ background: PRIMARY_ACTION }}
               >
                 🖨 PDF / Yazdır
               </button>

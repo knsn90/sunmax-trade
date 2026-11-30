@@ -11,6 +11,8 @@ import { useCurrencies } from '@/hooks/useCurrencies';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { cn } from '@/lib/utils';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { PRIMARY_ACTION } from '@/lib/colors';
 
 const MAX_SUPPLIERS = 5;
 
@@ -111,7 +113,8 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
     },
   });
 
-  const { register, handleSubmit, formState: { errors }, reset, control, setValue } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, reset, control, setValue } = form;
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
   const paymentTerms     = useWatch({ control, name: 'payment_terms' });
   const sellingPrice     = useWatch({ control, name: 'selling_price' });
   const purchasePrice    = useWatch({ control, name: 'purchase_price' });
@@ -327,7 +330,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
   if (!file) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent size="xl">
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -349,7 +352,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
           {/* ── Alım Kartı (Çoklu Tedarikçi) ──────────────────────────────────── */}
           <div className="bg-blue-50/60 rounded-xl p-3 space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="text-[9px] font-bold uppercase tracking-widest text-blue-600">
+              <div className="text-[9px] font-bold uppercase tracking-widest" style={{ color: PRIMARY_ACTION }}>
                 📦 Alım (Tedarikçiler)
               </div>
               <div className="text-[9px] text-blue-700/70 font-semibold">
@@ -370,7 +373,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                 <div key={row.uid} className="bg-white rounded-lg p-2.5 border border-blue-100/70">
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-1.5">
-                      <div className="w-4 h-4 rounded-full bg-blue-600 flex items-center justify-center text-white text-[9px] font-bold">
+                      <div className="w-4 h-4 rounded-full flex items-center justify-center text-white text-[9px] font-bold" style={{ background: PRIMARY_ACTION }}>
                         {idx + 1}
                       </div>
                       <span className="text-[9px] font-bold uppercase tracking-widest text-gray-500">
@@ -687,7 +690,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
           <div className="flex flex-col md:flex-row md:items-center md:justify-end gap-2 pt-2 border-t border-gray-100">
             <button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => guardedOpenChange(false)}
               className="hidden md:flex px-4 h-8 rounded-lg text-[12px] font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors items-center justify-center"
             >
               İptal
@@ -696,7 +699,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
               type="submit"
               disabled={mutation.isPending}
               className="w-full md:w-auto px-4 h-12 md:h-8 rounded-2xl md:rounded-lg text-[14px] md:text-[12px] font-bold text-white shadow-sm disabled:opacity-50 active:scale-[0.98] transition-all"
-              style={{ background: '#1e3a8a' }}
+              style={{ background: PRIMARY_ACTION }}
             >
               {mutation.isPending
                 ? (editMode ? 'Kaydediliyor…' : 'Çevriliyor…')

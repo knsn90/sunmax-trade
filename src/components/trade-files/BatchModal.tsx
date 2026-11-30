@@ -57,7 +57,7 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
     return acc;
   }, {});
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Form>({
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { tonnage_mt: undefined },
   });
@@ -156,8 +156,14 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
     .reduce((s, b) => s + (b.tonnage_mt ?? 0), 0);
   const remainingTon = Math.max(0, parent.tonnage_mt - usedTon);
 
+  // Kaydedilmemiş değişiklik varsa kapatmadan önce sor
+  function closeWithGuard() {
+    if ((isDirty || selectedSupplierId) && !window.confirm('Kaydedilmemiş değişiklikler var. Kapatırsanız kaybolacak — yine de kapatılsın mı?')) return;
+    reset(); setSelectedSupplierId(''); onClose();
+  }
+
   return (
-    <Dialog open={open} onOpenChange={v => { if (!v) { reset(); setSelectedSupplierId(''); onClose(); } }}>
+    <Dialog open={open} onOpenChange={v => { if (!v) closeWithGuard(); }}>
       <DialogContent blurBackdrop className="md:w-[580px] max-w-none">
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -261,7 +267,7 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
           <div className="flex flex-col md:flex-row md:items-center md:justify-end gap-2 pt-2 border-t border-gray-100">
             <button
               type="button"
-              onClick={() => { reset(); setSelectedSupplierId(''); onClose(); }}
+              onClick={closeWithGuard}
               className="hidden md:flex px-4 h-8 rounded-lg text-[12px] font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors items-center justify-center"
             >
               İptal
@@ -270,7 +276,7 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
               type="submit"
               disabled={createFile.isPending}
               className="w-full md:w-auto px-4 h-12 md:h-8 rounded-2xl md:rounded-lg text-[14px] md:text-[12px] font-bold text-white shadow-sm disabled:opacity-50 active:scale-[0.98] transition-all"
-              style={{ background: '#1e3a8a' }}
+              style={{ background: PRIMARY_ACTION }}
             >
               {createFile.isPending ? 'Oluşturuluyor…' : 'Parti Oluştur'}
             </button>

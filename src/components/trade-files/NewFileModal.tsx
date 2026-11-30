@@ -16,6 +16,7 @@ import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 // ── Stil sabitleri ────────────────────────────────────────────────────────────
 const inp = [
@@ -114,7 +115,7 @@ export function NewFileModal({ open, onOpenChange, editMode = false, fileToEdit 
 
   const {
     register, handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
     reset, setValue, watch,
   } = useForm<NewTradeFileFormData>({
     resolver: zodResolver(newTradeFileSchema),
@@ -123,6 +124,7 @@ export function NewFileModal({ open, onOpenChange, editMode = false, fileToEdit 
       eta: '', tonnage_mt: 0, file_no: '', customer_ref: '', notes: '',
     },
   });
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
 
   useEffect(() => {
     if (open && editMode && fileToEdit) {
@@ -238,7 +240,7 @@ export function NewFileModal({ open, onOpenChange, editMode = false, fileToEdit 
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent>
 
         {/* ── Header ─────────────────────────────────────────────────────────── */}
@@ -478,7 +480,7 @@ export function NewFileModal({ open, onOpenChange, editMode = false, fileToEdit 
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => onOpenChange(false)}
+                onClick={() => guardedOpenChange(false)}
                 className="px-4 h-9 rounded-xl text-[12px] font-semibold text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors"
               >
                 İptal

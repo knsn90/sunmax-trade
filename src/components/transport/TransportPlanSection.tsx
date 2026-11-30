@@ -34,16 +34,16 @@ function daysUntil(iso: string | null): number | null {
 }
 
 const GROUPS: { key: NotifGroup; label: string; emoji: string }[] = [
-  { key: 'customs',   label: 'Customs',       emoji: '🛃' },
-  { key: 'warehouse', label: 'Warehouse',     emoji: '📦' },
-  { key: 'port',      label: 'Port',          emoji: '⚓' },
-  { key: 'company',   label: 'Company Group', emoji: '🏢' },
+  { key: 'customs',   label: 'Gümrük',        emoji: '🛃' },
+  { key: 'warehouse', label: 'Depo',          emoji: '📦' },
+  { key: 'port',      label: 'Liman',         emoji: '⚓' },
+  { key: 'company',   label: 'Firma Grubu',   emoji: '🏢' },
 ];
 
 const PLATE_STATUS_META = {
-  active:    { dot: 'bg-green-400', text: 'text-green-700', bg: 'bg-green-50',  label: 'Active'     },
-  cancelled: { dot: 'bg-red-400',   text: 'text-red-600',   bg: 'bg-red-50',    label: 'Cancelled'  },
-  changed:   { dot: 'bg-amber-400', text: 'text-amber-700', bg: 'bg-amber-50',  label: 'Changed'    },
+  active:    { dot: 'bg-green-400', text: 'text-green-700', bg: 'bg-green-50',  label: 'Aktif'      },
+  cancelled: { dot: 'bg-red-400',   text: 'text-red-600',   bg: 'bg-red-50',    label: 'İptal'      },
+  changed:   { dot: 'bg-amber-400', text: 'text-amber-700', bg: 'bg-amber-50',  label: 'Değişti'    },
 };
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ export function TransportPlanSection({ file, writable }: Props) {
   // ── Render ──────────────────────────────────────────────────────────────────
   if (isLoading) return (
     <div className="flex justify-center py-8">
-      <div className="w-5 h-5 border-2 border-gray-200 rounded-full animate-spin" style={{ borderTopColor: 'var(--color-accent, #dc2626)' }} />
+      <div className="w-5 h-5 border-2 border-gray-200 rounded-full animate-spin" style={{ borderTopColor: accent }} />
     </div>
   );
 

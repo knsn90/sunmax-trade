@@ -27,6 +27,7 @@ import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { MonoNumberInput } from '@/components/ui/MonoNumberInput';
 import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { FileText } from 'lucide-react';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 // ── Mono stil sabitleri ────────────────────────────────────────────────────────
 const inp = 'bg-gray-100 rounded-lg h-8 px-3 text-[12px] text-gray-900 placeholder:text-gray-400 border-0 shadow-none focus:outline-none focus:ring-0 w-full';
@@ -101,7 +102,8 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
     resolver: zodResolver(proformaSchema),
   });
 
-  const { register, handleSubmit, formState: { errors }, reset, control, setValue } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, reset, control, setValue } = form;
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
 
   useEffect(() => {
     if (!open) return;
@@ -235,9 +237,9 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
       if (imported.port_of_discharge)   setValue('port_of_discharge',   imported.port_of_discharge);
       if (imported.payment_terms)       setValue('payment_terms',       imported.payment_terms);
       if (imported.hs_code)             setValue('hs_code',             imported.hs_code);
-      toast.success('Proforma data imported from Excel');
+      toast.success('Proforma bilgileri Excel\'den aktarıldı');
     } catch {
-      toast.error('Could not parse file. Please use the Excel template.');
+      toast.error('Dosya okunamadı. Lütfen Excel şablonunu kullanın.');
     }
   }
 
@@ -302,7 +304,7 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
   if (!file && !proforma) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent size="preview" layout="split">
         <DialogHeader>
           <div className="flex flex-wrap items-start justify-between gap-2 pr-8">
@@ -396,9 +398,9 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
                 </Fld>
                 <Fld label="Transport Mode">
                   <select className={sel} {...register('transport_mode')}>
-                    <option value="truck">By Truck</option>
-                    <option value="railway">By Railway</option>
-                    <option value="sea">By Sea</option>
+                    <option value="truck">Kamyon</option>
+                    <option value="railway">Demiryolu</option>
+                    <option value="sea">Deniz</option>
                   </select>
                 </Fld>
                 <Fld label="Place of Payment">
@@ -411,8 +413,8 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
                 <Fld label="Shipment Method">
                   <select className={sel} {...register('shipment_method')}>
                     <option value="">— Select —</option>
-                    <option value="bulk">Bulk</option>
-                    <option value="container">Container</option>
+                    <option value="bulk">Dökme</option>
+                    <option value="container">Konteyner</option>
                   </select>
                 </Fld>
                 <Fld label="Time of delivery to loading port">
@@ -436,8 +438,8 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
                 </Fld>
                 <Fld label="Partial Shipment">
                   <select className={sel} {...register('partial_shipment')}>
-                    <option value="allowed">Allowed</option>
-                    <option value="not">Not Allowed</option>
+                    <option value="allowed">İzinli</option>
+                    <option value="not">İzinsiz</option>
                   </select>
                 </Fld>
               </div>
@@ -570,7 +572,7 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
                   </Button>
                 </div>
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+                  <Button type="button" variant="outline" onClick={() => guardedOpenChange(false)}>İptal</Button>
                   <button
                     type="submit"
                     disabled={saving || admtChk.diverges}
@@ -595,7 +597,7 @@ export function ProformaModal({ open, onOpenChange, file, proforma }: ProformaMo
                 type="button"
                 onClick={handlePrintPreview}
                 className="h-7 px-3 rounded-lg text-[11px] font-bold text-white flex items-center gap-1.5 hover:opacity-90 transition-opacity"
-                style={{ background: '#1e3a8a' }}
+                style={{ background: PRIMARY_ACTION }}
               >
                 🖨 PDF / Yazdır
               </button>

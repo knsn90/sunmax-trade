@@ -9,6 +9,8 @@ import { useConvertToDelivery } from '@/hooks/useTradeFiles';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Package, Layers } from 'lucide-react';
 import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { PRIMARY_ACTION } from '@/lib/colors';
 
 // ── Mono stil sabitleri ───────────────────────────────────────────────────────
 const inp = 'bg-gray-100 rounded-lg h-8 px-3 text-[12px] text-gray-900 placeholder:text-gray-400 border-0 shadow-none focus:outline-none focus:ring-0 w-full';
@@ -48,7 +50,8 @@ export function DeliveryModal({ open, onOpenChange, file, onPartialShipment }: D
     },
   });
 
-  const { register, handleSubmit, formState: { errors }, reset, watch, setValue } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, reset, watch, setValue } = form;
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
 
   useEffect(() => {
     if (open && file) {
@@ -92,7 +95,7 @@ export function DeliveryModal({ open, onOpenChange, file, onPartialShipment }: D
   if (!file) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent>
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -142,7 +145,7 @@ export function DeliveryModal({ open, onOpenChange, file, onPartialShipment }: D
             <div className="flex justify-end pt-1">
               <button
                 type="button"
-                onClick={() => onOpenChange(false)}
+                onClick={() => guardedOpenChange(false)}
                 className="text-[12px] text-gray-400 hover:text-gray-600 px-3 py-1.5 rounded-lg hover:bg-gray-50"
               >
                 İptal
@@ -206,7 +209,7 @@ export function DeliveryModal({ open, onOpenChange, file, onPartialShipment }: D
             <div className="flex flex-col md:flex-row md:items-center md:justify-end gap-2 pt-2 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => onOpenChange(false)}
+                onClick={() => guardedOpenChange(false)}
                 className="hidden md:flex px-4 h-8 rounded-lg text-[12px] font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors items-center justify-center"
               >
                 İptal
@@ -215,7 +218,7 @@ export function DeliveryModal({ open, onOpenChange, file, onPartialShipment }: D
                 type="submit"
                 disabled={convertToDelivery.isPending}
                 className="w-full md:w-auto px-4 h-12 md:h-8 rounded-2xl md:rounded-lg text-[14px] md:text-[12px] font-bold text-white shadow-sm disabled:opacity-50 active:scale-[0.98] transition-all"
-                style={{ background: '#1e3a8a' }}
+                style={{ background: PRIMARY_ACTION }}
               >
                 {convertToDelivery.isPending ? 'Kaydediliyor…' : 'Teslimatı Kaydet'}
               </button>

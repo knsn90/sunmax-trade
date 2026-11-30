@@ -7,10 +7,10 @@ import { useTradeFiles } from '@/hooks/useTradeFiles';
 import { useCreateQuickFile } from '@/hooks/useQuickFile';
 import { generateTradeFileNo } from '@/lib/generators';
 import { today, fCurrency } from '@/lib/formatters';
-import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
 import { Plus, Trash2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
+import { PRIMARY_ACTION } from '@/lib/colors';
 
 const inp = 'h-10 w-full rounded-xl bg-gray-50 border border-gray-200 px-3.5 text-[13px] font-medium text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:bg-white focus:outline-none transition-all';
 const sel = cn(inp, 'appearance-none cursor-pointer');
@@ -36,8 +36,6 @@ type CostRow = { party: SelectedParty | null; amount: number | ''; desc: string 
 const CURRENCIES = ['USD', 'EUR', 'TRY', 'AED', 'GBP'] as const;
 
 export function QuickFileWizard({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { theme } = useTheme();
-  const accent = theme === 'donezo' ? '#dc2626' : '#2563eb';
   const { data: customers = [] } = useCustomers();
   const { data: products = [] } = useProducts();
   const { data: allFiles = [] } = useTradeFiles();
@@ -116,7 +114,7 @@ export function QuickFileWizard({ open, onOpenChange }: { open: boolean; onOpenC
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Zap className="h-4 w-4" style={{ color: accent }} /> Hızlı Dosya
+            <Zap className="h-4 w-4" style={{ color: PRIMARY_ACTION }} /> Hızlı Dosya
           </DialogTitle>
         </DialogHeader>
 
@@ -219,7 +217,7 @@ export function QuickFileWizard({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={() => onOpenChange(false)} className="px-4 h-10 rounded-xl text-[13px] font-semibold text-gray-500 hover:bg-gray-100">İptal</button>
             <button type="button" onClick={submit} disabled={createQuick.isPending}
-              className="px-5 h-10 rounded-xl text-white text-[13px] font-semibold shadow-sm hover:opacity-90 disabled:opacity-50" style={{ background: accent }}>
+              className="px-5 h-10 rounded-xl text-white text-[13px] font-semibold shadow-sm hover:opacity-90 disabled:opacity-50" style={{ background: PRIMARY_ACTION }}>
               {createQuick.isPending ? 'Oluşturuluyor…' : 'Dosyayı Oluştur'}
             </button>
           </div>

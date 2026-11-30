@@ -53,7 +53,7 @@ export function useCreateInvoice() {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
       qc.invalidateQueries({ queryKey: ['transactions'] });
-      toast.success(`${inv.invoice_type === 'sale' ? 'Sale Invoice' : 'Invoice'} ${inv.invoice_no} created`);
+      toast.success(`${inv.invoice_type === 'sale' ? 'Satış faturası' : 'Fatura'} ${inv.invoice_no} oluşturuldu`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -74,7 +74,7 @@ export function useUpdateInvoice() {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
       qc.invalidateQueries({ queryKey: ['transactions'] });
-      toast.success('Invoice updated');
+      toast.success('Fatura güncellendi');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -87,7 +87,7 @@ export function useDeleteInvoice() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('Invoice deleted');
+      toast.success('Fatura silindi');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -158,7 +158,7 @@ export function useCreatePackingList() {
       qc.invalidateQueries({ queryKey: ['packing-lists'] });
       qc.invalidateQueries({ queryKey: ['transport_plan'] }); // araç tablosu ambalaj listesinden güncellenir
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success(`Packing list ${pl.packing_list_no} created`);
+      toast.success(`Ambalaj listesi ${pl.packing_list_no} oluşturuldu`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -173,7 +173,7 @@ export function useUpdatePackingList() {
       qc.invalidateQueries({ queryKey: ['packing-lists'] });
       qc.invalidateQueries({ queryKey: ['transport_plan'] }); // araç tablosu ambalaj listesinden güncellenir
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('Packing list updated');
+      toast.success('Ambalaj listesi güncellendi');
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -187,7 +187,7 @@ export function useDeletePackingList() {
       qc.invalidateQueries({ queryKey: ['packing-lists'] });
       qc.invalidateQueries({ queryKey: ['transport_plan'] }); // araç tablosu ambalaj listesinden güncellenir
       qc.invalidateQueries({ queryKey: tradeFileKeys.all });
-      toast.success('Packing list deleted');
+      toast.success('Ambalaj listesi silindi');
     },
     onError: (err: Error) => toast.error(err.message),
   });

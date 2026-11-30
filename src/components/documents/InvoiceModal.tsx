@@ -26,6 +26,8 @@ import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { cn } from '@/lib/utils';
 import { HelpCircle, Banknote, Building2, CreditCard, ChevronDown, ChevronUp, FileText } from 'lucide-react';
 import type { OcrResult } from '@/lib/openai';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { PRIMARY_ACTION } from '@/lib/colors';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function buildAddress(c: { name?: string; address?: string; city?: string; country?: string } | null | undefined): string {
@@ -166,7 +168,8 @@ export function InvoiceModal({
       bill_to: '', ship_to: '', qty_unit: 'ADMT' as const,
     },
   });
-  const { register, handleSubmit, formState: { errors }, reset, control, setValue } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, reset, control, setValue } = form;
+  const guardedOpenChange = useDiscardGuard(isDirty, onOpenChange);
 
   useEffect(() => {
     if (!open) {
@@ -391,7 +394,7 @@ export function InvoiceModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent size="preview" layout="split">
         <DialogHeader>
           <div className="flex items-center gap-2 pr-8">
@@ -683,13 +686,13 @@ export function InvoiceModal({
                   </button>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => onOpenChange(false)}
+                  <button type="button" onClick={() => guardedOpenChange(false)}
                     className="hidden md:flex h-8 px-4 rounded-lg text-[12px] font-semibold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-colors items-center justify-center">
                     {tc('btn.cancel')}
                   </button>
                   <button type="submit" disabled={saving || admtChk.diverges}
                     className="w-full md:w-auto h-12 md:h-8 px-4 rounded-2xl md:rounded-lg text-[14px] md:text-[12px] font-bold text-white disabled:opacity-50 active:scale-[0.98] transition-all"
-                    style={{ background: '#1e3a8a' }}>
+                    style={{ background: PRIMARY_ACTION }}>
                     {saving ? tc('btn.saving') : isEdit ? t('invoice.modal.btnUpdate') : t('invoice.modal.btnSave')}
                   </button>
                 </div>
@@ -709,7 +712,7 @@ export function InvoiceModal({
                 type="button"
                 onClick={handlePrintPreview}
                 className="h-7 px-3 rounded-lg text-[11px] font-bold text-white flex items-center gap-1.5 hover:opacity-90 transition-opacity"
-                style={{ background: '#1e3a8a' }}
+                style={{ background: PRIMARY_ACTION }}
               >
                 🖨 PDF / Yazdır
               </button>
