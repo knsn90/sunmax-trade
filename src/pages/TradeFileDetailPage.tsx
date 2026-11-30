@@ -1249,7 +1249,7 @@ export function TradeFileDetailPage() {
         <div key={txn.id} className="flex items-center justify-between py-2.5 border-b border-[#F4F2EE] last:border-0">
           <div className="min-w-0">
             <div className="text-[12px] font-medium text-gray-800 truncate">{txn.description || '—'}</div>
-            <div className="text-[10px] text-gray-400">{txn.transaction_date} · {tc(`txType.${txn.transaction_type}`)}</div>
+            <div className="text-[10px] text-gray-400">{fDate(txn.transaction_date)} · {tc(`txType.${txn.transaction_type}`)}</div>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-4">
             <TxnAmount txn={txn} className="text-[13px] font-bold text-gray-800" />

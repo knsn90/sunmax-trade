@@ -13,6 +13,7 @@ import { MonoDatePicker } from '@/components/ui/MonoDatePicker';
 import { cn } from '@/lib/utils';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { PRIMARY_ACTION } from '@/lib/colors';
+import { fN } from '@/lib/formatters';
 
 const MAX_SUPPLIERS = 5;
 
@@ -493,14 +494,14 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                   {lineTotalCur > 0 && (
                     <div className="mt-1.5 flex items-center justify-end gap-2 text-[9px]">
                       <span className="text-gray-400">
-                        {Number(row.quantity_mt).toLocaleString()} MT × {Number(row.purchase_price).toLocaleString()} {row.currency}
+                        {fN(Number(row.quantity_mt), 3)} MT × {fN(Number(row.purchase_price), 2)} {row.currency}
                       </span>
                       <span className="font-mono font-bold text-gray-700">
-                        = {lineTotalCur.toLocaleString('en-US', { minimumFractionDigits: 2 })} {row.currency}
+                        = {fN(lineTotalCur, 2)} {row.currency}
                       </span>
                       {!isBase && (Number(row.fx_rate) || 0) > 0 && (
                         <span className="font-mono font-bold text-blue-700">
-                          ≈ {lineTotalBase.toLocaleString('en-US', { minimumFractionDigits: 2 })} {baseCurrency}
+                          ≈ {fN(lineTotalBase, 2)} {baseCurrency}
                         </span>
                       )}
                     </div>
@@ -529,7 +530,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                 )}
                 <span className="text-[10px] font-semibold text-gray-500">Toplam:</span>
                 <span className={cn('text-[11px] font-extrabold font-mono', supplierTotals.matches ? 'text-green-700' : 'text-amber-700')}>
-                  {supplierTotals.totalMt.toLocaleString()} / {tonnage} MT
+                  {fN(supplierTotals.totalMt, 3)} / {fN(Number(tonnage), 3)} MT
                 </span>
                 {!supplierTotals.matches && tonnage > 0 && (
                   <span className="text-[9px] text-amber-600 font-semibold">
@@ -541,13 +542,13 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                 <div className="text-right">
                   <div className="text-[8px] uppercase tracking-widest text-gray-400 font-bold">Ort. Birim</div>
                   <div className="text-[11px] font-extrabold text-gray-900 font-mono">
-                    {supplierTotals.weightedAvg.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {baseCurrency}
+                    {fN(supplierTotals.weightedAvg, 2)} {baseCurrency}
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="text-[8px] uppercase tracking-widest text-gray-400 font-bold">Toplam</div>
                   <div className="text-[12px] font-extrabold font-mono text-blue-700">
-                    {supplierTotals.totalCostBase.toLocaleString('en-US', { minimumFractionDigits: 2 })} {baseCurrency}
+                    {fN(supplierTotals.totalCostBase, 2)} {baseCurrency}
                   </div>
                 </div>
               </div>
@@ -655,7 +656,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                 </div>
                 {tonnage > 0 && Number(sellingPrice) > 0 && Number(advanceRate) > 0 && (
                   <p className="text-[10px] text-green-700 mt-1.5 font-medium">
-                    {Number(sellingPrice).toLocaleString()} × {tonnage} MT × %{Number(advanceRate)} = <strong>${advanceAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
+                    {fN(Number(sellingPrice), 2)} × {fN(Number(tonnage), 3)} MT × %{Number(advanceRate)} = <strong>{fN(advanceAmount, 2)} {saleCurrency}</strong>
                   </p>
                 )}
               </div>
@@ -679,7 +680,7 @@ export function ToSaleModal({ open, onOpenChange, file, editMode = false }: ToSa
                 </div>
                 {tonnage > 0 && Number(purchasePrice) > 0 && Number(purchAdvanceRate) > 0 && (
                   <p className="text-[10px] text-blue-700 mt-1.5 font-medium">
-                    {Number(purchasePrice).toLocaleString()} × {tonnage} MT × %{Number(purchAdvanceRate)} = <strong>${purchAdvanceAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
+                    {fN(Number(purchasePrice), 2)} × {fN(Number(tonnage), 3)} MT × %{Number(purchAdvanceRate)} = <strong>{fN(purchAdvanceAmount, 2)} {purchCurrency}</strong>
                   </p>
                 )}
               </div>

@@ -169,7 +169,7 @@ function FileRow({ file, onClick, onEdit, onDelete, writable }: {
             {tc(`status.${file.status}` as `status.${string}`)}
           </span>
           {file.tonnage_mt > 0 && (
-            <span className="text-[10px] text-gray-400">· {fN(file.tonnage_mt, 0)} {file.product?.unit ?? 'MT'}</span>
+            <span className="text-[10px] text-gray-400">· {fN(file.tonnage_mt, 3)} {file.product?.unit ?? 'MT'}</span>
           )}
           {file.selling_price && (
             <span className="text-[10px] text-gray-400">· {fCurrency(file.selling_price)}/MT</span>
@@ -224,7 +224,7 @@ function DesktopRow({ file, onClick, onEdit, onDelete, writable }: {
       <td className="px-4 py-3.5">
         <div className="text-[12px] text-[#6F6F6F] truncate max-w-[240px]">{file.product?.name ?? '—'}</div>
       </td>
-      <td className="px-4 py-3.5 text-[12px] font-semibold text-[#0A0A0A] whitespace-nowrap">{fN(file.tonnage_mt, 0)} {file.product?.unit ?? 'MT'}</td>
+      <td className="px-4 py-3.5 text-[12px] font-semibold text-[#0A0A0A] whitespace-nowrap">{fN(file.tonnage_mt, 3)} {file.product?.unit ?? 'MT'}</td>
       <td className="px-4 py-3.5 text-[12px] text-[#8A8A8E] whitespace-nowrap">{fDate(file.file_date)}</td>
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-1.5">

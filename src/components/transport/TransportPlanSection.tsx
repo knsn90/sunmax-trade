@@ -20,11 +20,12 @@ import {
   Plus, Trash2, RefreshCw, Copy, CheckCheck, X, ChevronDown, ChevronUp,
   Pencil, AlertCircle,
 } from 'lucide-react';
+import { fDate } from '@/lib/formatters';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function fmtDate(iso: string | null) {
   if (!iso) return '—';
-  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB');
+  return fDate(iso); // uygulama genelinde tek biçim: gg.aa.yyyy
 }
 
 function daysUntil(iso: string | null): number | null {

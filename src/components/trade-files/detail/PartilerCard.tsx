@@ -4,6 +4,7 @@ import { useDeleteTradeFileWithChoice } from '@/hooks/useTradeFiles';
 import { DeleteTradeFileDialog } from '@/components/trade-files/DeleteTradeFileDialog';
 import { cn } from '@/lib/utils';
 import { Trash2, ChevronDown, ChevronUp, Plus, Layers } from 'lucide-react';
+import { fN } from '@/lib/formatters';
 
 // ── Partiler Kartı ────────────────────────────────────────────────────────────
 export const TRANSPORT_LABEL: Record<string, string> = {
@@ -93,11 +94,11 @@ export function PartilerCard({
             <div className="px-6 py-3 border-b border-[#F4F2EE] bg-gray-50/40">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[11px] font-semibold text-gray-500">
-                  Yüklenen: <strong className="text-gray-900">{usedTon.toLocaleString('tr-TR')} {tUnit}</strong>
+                  Yüklenen: <strong className="text-gray-900">{fN(usedTon, 3)} {tUnit}</strong>
                 </span>
                 <span className="text-[11px] font-semibold text-gray-500">
                   Kalan: <strong className={remaining > 0 ? 'text-amber-600' : 'text-green-600'}>
-                    {remaining.toLocaleString('tr-TR')} {tUnit}
+                    {fN(remaining, 3)} {tUnit}
                   </strong>
                 </span>
               </div>
@@ -145,7 +146,7 @@ export function PartilerCard({
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-semibold text-gray-800">{b.file_no}</p>
                         <p className="text-[11px] text-gray-400">
-                          {batchDeliveredAdmt(b) ? `${batchDeliveredAdmt(b).toLocaleString('tr-TR')} ${tUnit}` : '—'}
+                          {batchDeliveredAdmt(b) ? `${fN(batchDeliveredAdmt(b), 3)} ${tUnit}` : '—'}
                           {b.transport_mode ? ` · ${TRANSPORT_LABEL[b.transport_mode] ?? b.transport_mode}` : ''}
                           {b.eta ? ` · ETA ${b.eta}` : ''}
                         </p>

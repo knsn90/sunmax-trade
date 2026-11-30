@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { TradeFile } from '@/types/database';
 import { Layers } from 'lucide-react';
+import { fN } from '@/lib/formatters';
 
 const inp = 'bg-gray-100 rounded-lg h-8 px-3 text-[12px] text-gray-900 placeholder:text-gray-400 border-0 shadow-none focus:outline-none focus:ring-0 w-full';
 const Lbl = ({ children }: { children: React.ReactNode }) => (
@@ -184,7 +185,7 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
           </div>
           <div className="text-right">
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">Kalan Ton</p>
-            <p className="text-[14px] font-bold text-amber-600 whitespace-nowrap">{remainingTon.toLocaleString('tr-TR')} MT</p>
+            <p className="text-[14px] font-bold text-amber-600 whitespace-nowrap">{fN(remainingTon, 3)} MT</p>
           </div>
           <div className="col-span-2 pt-3 border-t border-gray-100 min-w-0">
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">Parti No</p>
@@ -230,7 +231,7 @@ export function BatchModal({ parent, nextBatchNo, open, onClose }: Props) {
                         <p className={`text-[10px] ${isSelected && !isFull ? 'text-white/70' : isFull ? 'text-red-400' : 'text-gray-400'}`}>
                           {isFull
                             ? `Doldu — ${poolQty} MT tamamı kullanıldı`
-                            : `${remaining.toLocaleString('tr-TR')} MT kalan · $${s.purchase_price?.toLocaleString('tr-TR') ?? 0}/${s.currency ?? 'USD'}`
+                            : `${fN(remaining, 3)} MT kalan · ${fN(s.purchase_price ?? 0, 2)} ${s.currency ?? 'USD'}/MT`
                           }
                         </p>
                       </div>

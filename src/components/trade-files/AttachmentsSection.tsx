@@ -5,6 +5,7 @@ import { useTradeFileAttachments, useCreateTradeFileAttachment, useDeleteTradeFi
 import { dropboxService } from '@/services/dropboxService';
 import { Paperclip, Upload, Trash2, ExternalLink, FileText, FolderOpen, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { fDate } from '@/lib/formatters';
 
 function formatBytes(bytes: number | null): string {
   if (!bytes) return '';
@@ -15,7 +16,7 @@ function formatBytes(bytes: number | null): string {
 
 function formatModified(iso: string): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  return fDate(iso);
 }
 
 export function AttachmentsSection({
