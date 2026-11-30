@@ -624,7 +624,7 @@ function ReceiptsTab({ view, warehouseId, writable }: { view: View; warehouseId:
             ), 'col-span-2')}
             {field('Part adı', <input value={f.part_name} onChange={set('part_name')} placeholder="Part 5" className={inp} />)}
             {field('Geliş tarihi', (
-              <MonoDatePicker value={f.receipt_date} onChange={v => setF(s => ({ ...s, receipt_date: v }))} placeholder="Tarih seçin"
+              <MonoDatePicker value={f.receipt_date} onChange={v => setF(s => ({ ...s, receipt_date: v }))} placeholder="Tarih seçin" accent={PRIMARY_ACTION}
                 className={cn(inp, 'w-full flex items-center justify-between overflow-hidden hover:bg-gray-50 transition-colors')} />
             ))}
             {field('Unit', <input value={f.units} onChange={set('units')} placeholder="0" inputMode="numeric" className={cn(inp, 'text-right')} />)}

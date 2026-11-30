@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 
 // ─── Sabitler ────────────────────────────────────────────────────────────────
 
@@ -177,6 +178,8 @@ export interface MonoDatePickerProps {
   placeholder?: string;
   className?: string;  // trigger buton className override
   dropUp?: boolean;    // @deprecated
+  /** Seçili gün, bugün ve Onayla rengi (varsayılan kırmızı). Örn. stok ekranında lacivert. */
+  accent?: string;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -186,6 +189,7 @@ export function MonoDatePicker({
   onChange,
   placeholder = 'Tarih seç',
   className,
+  accent,
 }: MonoDatePickerProps) {
   const [open, setOpen] = useState(false);
   const today = todayStr();
@@ -266,10 +270,11 @@ export function MonoDatePicker({
                   setPending(str);
                   if (!cell.cur) { setVy(cell.year); setVm(cell.month); }
                 }}
+                style={accent && (isSelected || isToday) ? (isSelected ? { background: accent } : { color: accent }) : undefined}
                 className={[
                   'h-8 w-full rounded-full text-[12px] font-medium transition-colors flex items-center justify-center',
-                  isSelected ? 'bg-red-600 text-white font-bold'
-                    : isToday ? 'text-red-600 font-bold hover:bg-red-50'
+                  isSelected ? cn('text-white font-bold', !accent && 'bg-red-600')
+                    : isToday ? cn('font-bold', accent ? 'hover:bg-gray-100' : 'text-red-600 hover:bg-red-50')
                     : !cell.cur ? 'text-gray-300 hover:bg-gray-50'
                     : 'text-gray-800 hover:bg-gray-100',
                 ].join(' ')}
@@ -296,7 +301,8 @@ export function MonoDatePicker({
             <button
               type="button"
               onClick={confirm}
-              className="px-3 h-7 rounded-lg text-[12px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors"
+              style={accent ? { background: accent } : undefined}
+              className={cn('px-3 h-7 rounded-lg text-[12px] font-semibold text-white transition-colors', accent ? 'hover:opacity-90' : 'bg-red-600 hover:bg-red-700')}
             >
               Onayla
             </button>
