@@ -16,8 +16,8 @@ import { supabase } from '@/services/supabase';
 import { tradeFileKeys } from '@/hooks/useTradeFiles';
 import { useTransportPlan, useUpdatePlate } from '@/hooks/useTransportPlan';
 import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
-import { calcDemurrage, deadlineLevel, todayIso } from '@/lib/logistics';
-import { fCurrency, fDate } from '@/lib/formatters';
+import { calcDemurrage, deadlineLevel, todayIso, toleranceCheck } from '@/lib/logistics';
+import { fCurrency, fDate, fN } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { CargoShipIcon, Alert02Icon, ArrowDown01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons';
@@ -27,6 +27,7 @@ const LOGISTICS_COLS = [
   'origin_cert_no', 'origin_cert_date', 'inspection_company', 'inspection_cert_no',
   'customs_declaration_no', 'customs_declaration_date', 'notify_party',
   'free_days', 'demurrage_rate',
+  'quantity_tolerance_pct', 'net_weight_kg', 'forwarder_name',
 ] as const;
 type LogisticsData = Pick<TradeFile, (typeof LOGISTICS_COLS)[number]>;
 
@@ -124,7 +125,11 @@ export function LogisticsCard({ file, writable, isPartial, isExport }: {
   const shipped = !!file.shipped_on_board_date || ['delivery', 'completed'].includes(file.status);
   const expiry = file.status !== 'completed' ? deadlineLevel(f.lc_expiry_date, today) : null;
   const latestShip = !shipped ? deadlineLevel(f.lc_latest_shipment_date, today) : null;
+  // Teslim miktarı sözleşme toleransı dışında mı?
+  const tolerance = toleranceCheck(file.tonnage_mt, file.delivered_admt, f.quantity_tolerance_pct);
+  const unit = file.qty_unit ?? file.product?.unit ?? 'MT';
   const warnCount = [expiry, latestShip].filter(d => d && d.level !== 'ok').length
+    + (tolerance && !tolerance.within ? 1 : 0)
     + (demurrageOn && (overCount > 0 || (fileLevel?.overDays ?? 0) > 0) ? 1 : 0);
 
   const filled = data ? LOGISTICS_COLS.some(k => data[k] != null && data[k] !== '') : false;
@@ -154,9 +159,25 @@ export function LogisticsCard({ file, writable, isPartial, isExport }: {
       </button>
 
       {!isOpen ? (
-        <p className="px-6 py-3 text-[12px] text-gray-400">Akreditif, menşe, gözetim, gümrük ve demuraj bilgileri — girmek için açın.</p>
+        <p className="px-6 py-3 text-[12px] text-gray-400">Tolerans, ağırlık, forwarder, akreditif, menşe, gözetim, gümrük ve demuraj bilgileri — girmek için açın.</p>
       ) : (
         <div className="px-6 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+          <GroupTitle>Miktar, Ağırlık ve Forwarder</GroupTitle>
+          <OrderInfoRow file={f} field="quantity_tolerance_pct" writable={writable} />
+          <OrderInfoRow file={f} field="net_weight_kg" writable={writable} />
+          <OrderInfoRow file={f} field="forwarder_name" writable={writable} />
+          {tolerance && (
+            tolerance.within ? (
+              <p className="col-span-full text-[11px] text-gray-400 pt-2">
+                Kabul aralığı {fN(tolerance.min, 3)} – {fN(tolerance.max, 3)} {unit}; teslim tolerans içinde ({tolerance.diffPct > 0 ? '+' : ''}{fN(tolerance.diffPct, 2)}%).
+              </p>
+            ) : (
+              <Warning tone="amber">
+                Teslim miktarı ({fN(file.delivered_admt ?? 0, 3)} {unit}) toleransın dışında: kabul aralığı {fN(tolerance.min, 3)} – {fN(tolerance.max, 3)} {unit} ({tolerance.diffPct > 0 ? '+' : ''}{fN(tolerance.diffPct, 2)}%).
+              </Warning>
+            )
+          )}
+
           <GroupTitle>Akreditif (L/C)</GroupTitle>
           <OrderInfoRow file={f} field="lc_number" writable={writable} />
           <OrderInfoRow file={f} field="lc_issuing_bank" writable={writable} />

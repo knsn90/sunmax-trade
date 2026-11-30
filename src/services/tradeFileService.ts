@@ -42,6 +42,8 @@ export const ORDER_INFO_FIELDS = [
   'origin_cert_no', 'origin_cert_date', 'inspection_company', 'inspection_cert_no',
   'customs_declaration_no', 'customs_declaration_date', 'notify_party',
   'free_days', 'demurrage_rate',
+  // Miktar toleransı, net ağırlık, forwarder (097)
+  'quantity_tolerance_pct', 'net_weight_kg', 'forwarder_name',
 ] as const;
 export type OrderInfoField = (typeof ORDER_INFO_FIELDS)[number];
 /** Partilerin boş alanlarına yayılabilen metin alanları (tarih/sayı parti bazlıdır, yayılmaz). */
@@ -49,7 +51,7 @@ export const ORDER_INFO_TEXT_FIELDS = [
   'septi_ref', 'insurance_tr', 'insurance_ir', 'bl_number', 'proforma_ref', 'customer_ref',
   'vessel_name', 'payment_terms', 'incoterms', 'port_of_loading', 'port_of_discharge',
   'booking_no', 'voyage_no', 'transshipment', 'final_delivery', 'equipment', 'carrier_name',
-  'lc_number', 'lc_issuing_bank', 'notify_party', 'inspection_company',
+  'lc_number', 'lc_issuing_bank', 'notify_party', 'inspection_company', 'forwarder_name',
 ] as const;
 
 // Minimal select for paginated list page (TradeFilesPage) — sadece gösterilen alanlar

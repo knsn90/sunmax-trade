@@ -89,3 +89,20 @@ export function deadlineLevel(date: string | null | undefined, today: string = t
   if (left == null) return null;
   return { level: left < 0 ? 'passed' : left <= soonDays ? 'soon' : 'ok', daysLeft: left };
 }
+
+/**
+ * Teslim miktarı sözleşme toleransı içinde mi? (sipariş ± %tolerans)
+ * Tolerans, sipariş ya da teslim miktarı girilmemişse null döner (uyarı gösterilmez).
+ */
+export function toleranceCheck(
+  ordered: number | null | undefined,
+  delivered: number | null | undefined,
+  tolerancePct: number | null | undefined,
+): { min: number; max: number; within: boolean; diffPct: number } | null {
+  if (tolerancePct == null || !ordered || ordered <= 0 || !delivered || delivered <= 0) return null;
+  const min = Math.round(ordered * (1 - tolerancePct / 100) * 1000) / 1000;
+  const max = Math.round(ordered * (1 + tolerancePct / 100) * 1000) / 1000;
+  const diffPct = Math.round(((delivered - ordered) / ordered) * 10000) / 100;
+  // 0.0005: üç ondalığa yuvarlamadan doğan kayan nokta farkını yut
+  return { min, max, within: delivered >= min - 0.0005 && delivered <= max + 0.0005, diffPct };
+}

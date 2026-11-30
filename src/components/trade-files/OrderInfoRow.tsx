@@ -76,6 +76,10 @@ export const ORDER_FIELD_DEFS: Record<OrderInfoField, FieldDef> = {
   notify_party:            { label: 'Notify Party',        type: 'text', hint: 'Konşimentoda bildirilecek taraf' },
   free_days:               { label: 'Serbest Gün',         type: 'number', hint: 'Hattın verdiği serbest süre (gün)' },
   demurrage_rate:          { label: 'Günlük Demuraj (USD)', type: 'number', decimals: 2, hint: 'Konteyner başına, serbest süre aşılınca' },
+  // Miktar toleransı, net ağırlık, forwarder (097)
+  quantity_tolerance_pct:  { label: 'Miktar Toleransı (±%)', type: 'number', decimals: 2, hint: 'Sözleşmedeki ± tolerans, örn. 5 → sipariş miktarı ±%5' },
+  net_weight_kg:           { label: 'Net (KG)',            type: 'number', decimals: 3, hint: 'Brüt ağırlıktan büyük olamaz' },
+  forwarder_name:          { label: 'Forwarder',           type: 'text', hint: 'Nakliyeyi organize eden firma (taşıyıcı hattan ayrı)' },
   transport_mode:    {
     label: 'Yükleme Türü', type: 'select', hint: 'Plaka / vagon no ve belgelerdeki araç etiketi buna göre değişir',
     options: [

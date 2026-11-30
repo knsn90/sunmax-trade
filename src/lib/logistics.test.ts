@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcDemurrage, daysBetween, addDays, deadlineLevel } from './logistics';
+import { calcDemurrage, daysBetween, addDays, deadlineLevel, toleranceCheck } from './logistics';
 
 describe('daysBetween / addDays', () => {
   it('gün farkını saat dilimi kayması olmadan hesaplar', () => {
@@ -62,5 +62,26 @@ describe('deadlineLevel', () => {
     expect(deadlineLevel('2026-11-29', '2026-11-30')).toEqual({ level: 'passed', daysLeft: -1 });
     expect(deadlineLevel('2027-02-01', '2026-11-30')?.level).toBe('ok');
     expect(deadlineLevel(null, '2026-11-30')).toBeNull();
+  });
+});
+
+describe('toleranceCheck', () => {
+  it('eksik bilgi varsa null', () => {
+    expect(toleranceCheck(100, 98, null)).toBeNull();
+    expect(toleranceCheck(0, 98, 5)).toBeNull();
+    expect(toleranceCheck(100, null, 5)).toBeNull();
+  });
+  it('sınırlar dahil tolerans içinde', () => {
+    expect(toleranceCheck(100, 95, 5)).toMatchObject({ min: 95, max: 105, within: true, diffPct: -5 });
+    expect(toleranceCheck(100, 105, 5)?.within).toBe(true);
+    expect(toleranceCheck(24.5, 24.5 * 1.1, 10)?.within).toBe(true);
+  });
+  it('dışarıda kalan teslim', () => {
+    expect(toleranceCheck(100, 94.9, 5)).toMatchObject({ within: false, diffPct: -5.1 });
+    expect(toleranceCheck(100, 105.2, 5)?.within).toBe(false);
+  });
+  it('%0 tolerans: tam miktar beklenir', () => {
+    expect(toleranceCheck(100, 100, 0)?.within).toBe(true);
+    expect(toleranceCheck(100, 100.01, 0)?.within).toBe(false);
   });
 });

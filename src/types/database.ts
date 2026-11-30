@@ -292,6 +292,10 @@ export interface TradeFile extends Timestamps {
   notify_party?: string | null;
   free_days?: number | null;
   demurrage_rate?: number | null;
+  // Miktar toleransı, net ağırlık, forwarder (097) — LogisticsCard ayrı sorguyla okur
+  quantity_tolerance_pct?: number | null;
+  net_weight_kg?: number | null;
+  forwarder_name?: string | null;
   // Delivery phase
   delivered_admt: number | null;
   gross_weight_kg: number | null;
