@@ -47,7 +47,7 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
   } : null;
 
   if (isError || isLoading) return null;
-  if (!warehouseId && (!writable || warehouses.length === 0)) return null;
+  if (!warehouseId && (!writable || !warehouses.some(w => w.is_active))) return null;
 
   const m = view?.mine;
   const rows: { label: string; value: string; strong?: boolean }[] = m ? [
@@ -74,7 +74,7 @@ export function OrderStockCard({ fileId, writable }: { fileId: string; writable:
               className="h-8 rounded-lg bg-gray-100 hover:bg-gray-200 px-2 text-[12px] font-semibold text-gray-700 outline-none"
             >
               <option value="">Depo yok (stok takibi kapalı)</option>
-              {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+              {warehouses.filter(w => w.is_active || w.id === warehouseId).map(w => <option key={w.id} value={w.id}>{w.name}{!w.is_active ? ' (kapalı)' : ''}</option>)}
             </select>
           ) : (
             <span className="text-[12px] font-semibold text-gray-700">{warehouses.find(w => w.id === warehouseId)?.name}</span>

@@ -17,8 +17,8 @@ import { useSettings } from '@/hooks/useSettings';
 import { toast } from 'sonner';
 import { exportStockExcel, printWagonPlan } from '@/lib/stockReports';
 import { Sufficient } from '@/components/stock/Sufficient';
-import { useStockData, useCreateWarehouse, useCreateReceipt, useDeleteReceipt } from '@/hooks/useStock';
-import type { StockData } from '@/services/stockService';
+import { useStockData, useCreateWarehouse, useCreateReceipt, useDeleteReceipt, useSetWarehouseActive } from '@/hooks/useStock';
+import type { StockData, Warehouse } from '@/services/stockService';
 import {
   summarizeWarehouse, buildProductView, productsInWarehouse, balesOf, zeroIfSmall,
   LOAD_STATUS_META, BALES_PER_UNIT, UNITS_PER_WAGON, normPlate, type Qty, type ProductView, type Wagon,
@@ -78,7 +78,8 @@ export function StockPage() {
   const [tab, setTab] = useState<Tab>('summary');
   const [whPick, setWhPick] = useState<string | null>(null);
   const [productPick, setProductPick] = useState<string | null>(null);
-  const warehouseId = whPick ?? data?.warehouses[0]?.id ?? null;
+  const warehouseId = whPick ?? (data?.warehouses.find(w => w.is_active) ?? data?.warehouses[0])?.id ?? null;
+  const warehouse = data?.warehouses.find(w => w.id === warehouseId) ?? null;
   // Varsayılan: depoda tek ürün varsa o, birden fazlaysa ilki; "Tümü" ayrıca seçilebilir
   const firstProduct = useWarehouseView(data, warehouseId, 'all')?.products[0]?.id ?? 'all';
   const productId = productPick ?? firstProduct;
@@ -113,6 +114,8 @@ export function StockPage() {
         <Empty title="Henüz depo yok" sub="Sağ üstten bir depo ekleyerek başlayın." />
       ) : (
         <>
+          {warehouse && data && <WarehouseStatus warehouse={warehouse} data={data} writable={writable} />}
+
           {/* Ürün seçimi: stok depo + ürün bazında */}
           {view && view.products.length > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
@@ -166,6 +169,52 @@ export function StockPage() {
 export type StockView = NonNullable<ReturnType<typeof useWarehouseView>>;
 type View = StockView;
 
+// ── Depo durumu (kapat / yeniden aç) ─────────────────────────────────────────
+function WarehouseStatus({ warehouse, data, writable }: { warehouse: Warehouse; data: StockData; writable: boolean }) {
+  const setActive = useSetWarehouseActive();
+  const left = summarizeWarehouse(warehouse.id, data.receipts, data.plates).total;
+  const openOrders = productsInWarehouse(warehouse.id, data.receipts, data.plates, data.orders)
+    .flatMap(pid => buildProductView(warehouse.id, pid, data.receipts, data.plates, data.orders).progress)
+    .filter(p => p.remaining.admt > 0).length;
+
+  function close() {
+    const warn = [
+      left.units > 0 || zeroIfSmall(left.admt) > 0 ? `Depoda hâlâ ${fN(left.units, 0)} unit · ${kg(left.admt)} kg stok görünüyor.` : '',
+      openOrders > 0 ? `${openOrders} siparişin kalanı var.` : '',
+    ].filter(Boolean).join(' ');
+    const ok = window.confirm(`"${warehouse.name}" kapatılsın mı?\n\n${warn ? warn + '\n\n' : ''}Kayıtlar silinmez; depo "Kapalı depolar" altında görünür ve istendiğinde yeniden açılabilir.`);
+    if (ok) setActive.mutate({ id: warehouse.id, isActive: false }, { onSuccess: () => toast.success('Depo kapatıldı') });
+  }
+
+  if (warehouse.is_active) {
+    if (!writable) return null;
+    const empty = left.units <= 0 && zeroIfSmall(left.admt) <= 0 && openOrders === 0;
+    // Stok ve açık sipariş bittiğinde kapatma önerisi öne çıkar
+    return empty ? (
+      <div className="rounded-2xl px-5 py-3 text-[12px] flex flex-wrap items-center justify-between gap-3 bg-white border border-gray-100 shadow-sm">
+        <span className="text-gray-600"><b className="text-gray-900">Bu depoda stok ve açık sipariş kalmadı.</b> Listeyi sade tutmak için depoyu kapatabilirsiniz; kayıtlar ve raporlar kalır.</span>
+        <button onClick={close} disabled={setActive.isPending}
+          className="h-8 px-3 rounded-xl text-white text-[12px] font-semibold shadow-sm hover:opacity-90" style={{ background: PRIMARY_ACTION }}>
+          Depoyu kapat
+        </button>
+      </div>
+    ) : null;
+  }
+
+  return (
+    <div className="rounded-2xl px-5 py-3 text-[12px] flex flex-wrap items-center justify-between gap-3 bg-gray-100 text-gray-600">
+      <span><b className="text-gray-900">Bu depo kapalı.</b> Kayıtlar ve raporlar görüntülenebilir; yeni siparişler bu depoya bağlanamaz.</span>
+      {writable && (
+        <button onClick={() => setActive.mutate({ id: warehouse.id, isActive: true }, { onSuccess: () => toast.success('Depo yeniden açıldı') })}
+          disabled={setActive.isPending}
+          className="h-8 px-3 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold shadow-sm hover:bg-gray-50">
+          Yeniden aç
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ── Depo seçimi / ekleme ──────────────────────────────────────────────────────
 function WarehousePicker({ data, value, onChange, writable }: {
   data: StockData | undefined; value: string | null; onChange: (id: string) => void; writable: boolean;
@@ -173,7 +222,12 @@ function WarehousePicker({ data, value, onChange, writable }: {
   const create = useCreateWarehouse();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
-  const whs = data?.warehouses ?? [];
+  const all = data?.warehouses ?? [];
+  const closed = all.filter(w => !w.is_active);
+  // Kapalı depolar varsayılan gizli; seçili depo kapalıysa liste açık gelir
+  const [showClosed, setShowClosed] = useState(false);
+  const closedOpen = showClosed || closed.some(w => w.id === value);
+  const whs = all.filter(w => w.is_active || closedOpen);
 
   async function save() {
     if (!name.trim()) return;
@@ -189,11 +243,18 @@ function WarehousePicker({ data, value, onChange, writable }: {
           {whs.map(w => (
             <button key={w.id} onClick={() => onChange(w.id)}
               className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
-                w.id === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
-              {w.name}
+                w.id === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700',
+                !w.is_active && 'italic text-gray-400')}>
+              {w.name}{!w.is_active && ' · kapalı'}
             </button>
           ))}
         </div>
+      )}
+      {closed.length > 0 && !closed.some(w => w.id === value) && (
+        <button onClick={() => setShowClosed(v => !v)}
+          className="text-[11px] font-semibold text-gray-500 hover:text-gray-700 transition-colors px-2 py-1 rounded-lg hover:bg-gray-50">
+          {showClosed ? 'Kapalıları gizle' : `Kapalı depolar (${closed.length})`}
+        </button>
       )}
       {writable && (adding ? (
         <div className="flex items-center gap-2 bg-white rounded-xl px-3 h-9 shadow-sm border border-gray-100">
@@ -264,7 +325,11 @@ function ProductOverview({ view }: { view: View }) {
 
 function SummaryTab({ view }: { view: View }) {
   const navigate = useNavigate();
-  const { summary: s, progress, alloc, totalNeed, totalNeedUnits } = view;
+  const { summary: s, alloc, totalNeed, totalNeedUnits } = view;
+  const [orderFilter, setOrderFilter] = useState<'open' | 'done' | 'all'>('open');
+  const isOpen = (p: View['progress'][number]) => p.remaining.admt > 0;
+  const counts = { open: view.progress.filter(isOpen).length, done: view.progress.filter(p => !isOpen(p)).length, all: view.progress.length };
+  const progress = view.progress.filter(p => orderFilter === 'all' || (orderFilter === 'open') === isOpen(p));
   const diff = zeroIfSmall(s.total.admt - totalNeed);
   const tot = progress.reduce((a, p) => ({
     dU: a.dU + p.demand.units, dA: a.dA + p.demand.admt, lU: a.lU + p.loaded.units, lA: a.lA + p.loaded.admt,
@@ -292,6 +357,16 @@ function SummaryTab({ view }: { view: View }) {
       </div>
       )}
 
+      <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl w-fit">
+        {([['open', 'Açık'], ['done', 'Tamamlanan'], ['all', 'Tümü']] as const).map(([k, label]) => (
+          <button key={k} onClick={() => setOrderFilter(k)}
+            className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
+              orderFilter === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
+            {label} <span className="text-gray-400 font-normal">{counts[k]}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -310,7 +385,12 @@ function SummaryTab({ view }: { view: View }) {
             </thead>
             <tbody>
               {progress.length === 0 && (
-                <tr><td colSpan={9}><Empty title="Bu depoya bağlı sipariş yok" sub="Sipariş detayındaki Stok kartından depo seçin." /></td></tr>
+                <tr><td colSpan={9}>{counts.all === 0
+                  ? <Empty title="Bu depoya bağlı sipariş yok" sub="Sipariş detayındaki Stok kartından depo seçin." />
+                  : orderFilter === 'open'
+                    ? <Empty title="Açık sipariş yok" sub="Tüm siparişler yüklendi — biten siparişler 'Tamamlanan' sekmesinde." />
+                    : <Empty title="Tamamlanan sipariş yok" sub="Kalanı sıfırlanan siparişler burada listelenir." />}
+                </td></tr>
               )}
               {progress.map((p, i) => {
                 const a = alloc.get(p.order.id);

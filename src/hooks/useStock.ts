@@ -48,3 +48,6 @@ export const useDeleteReceipt = () => useStockMutation((id: string) => stockServ
 export const useSetOrderWarehouse = () =>
   useStockMutation(({ fileId, warehouseId }: { fileId: string; warehouseId: string | null }) =>
     stockService.setOrderWarehouse(fileId, warehouseId), 'Depo bağlantısı güncellendi');
+export const useSetWarehouseActive = () =>
+  useStockMutation(({ id, isActive }: { id: string; isActive: boolean }) =>
+    stockService.setWarehouseActive(id, isActive));

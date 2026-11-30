@@ -64,6 +64,12 @@ export const stockService = {
     return r.data as Warehouse;
   },
 
+  /** Depoyu kapatır / yeniden açar. Kayıtlar silinmez; kapalı depo seçimde ayrı listelenir. */
+  async setWarehouseActive(id: string, isActive: boolean): Promise<void> {
+    const { error } = await supabase.from('warehouses').update({ is_active: isActive }).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
   async getStockData(): Promise<StockData> {
     const [warehouses, receipts, orders, plates] = await Promise.all([
       supabase.from('warehouses').select('id, name, notes, is_active').order('name'),
