@@ -1,14 +1,8 @@
 /** Tamamlanma engeli — eksik belge listesi (TradeFileDetailPage'ten taşındı). */
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import type { CompletionChecks } from '@/lib/tradeFileCompletion';
 
-export interface CompletionChecks {
-  purchaseCovered: boolean;
-  saleCovered: boolean;
-  hasProforma: boolean;
-  hasPackingList: boolean;
-  hasCommInvoice: boolean;
-}
 export type CompletionDoc = 'purchase' | 'sale' | 'proforma' | 'packing' | 'invoice';
 
 export function CompletionBlockerDialog({
