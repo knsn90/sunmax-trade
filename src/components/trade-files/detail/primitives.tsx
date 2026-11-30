@@ -67,41 +67,42 @@ export function AddDocMenu({ items }: { items: { label: string; onClick: () => v
   );
 }
 
-export function Section({
-  title, icon, right, children, accent = false,
-  collapsible = false, isCollapsed = false, onToggle, anchor, step,
+/**
+ * Sipariş detayı kartı — mobil ve masaüstü düzen aynı bileşeni kullanır.
+ * Mobilde sade kart, md+ ekranda Bento ERP görünümü (kenarlık + yumuşak gölge).
+ */
+export function DetailCard({
+  title, icon, right, children, collapsed = false, onToggle, anchor, step,
 }: {
   title: string; icon?: React.ReactNode; right?: React.ReactNode;
-  children: React.ReactNode; accent?: boolean;
-  collapsible?: boolean; isCollapsed?: boolean; onToggle?: () => void;
-  /** Stepper navigasyonu için kaydırma hedefi (data-anchor) */
-  anchor?: string;
-  /** Başlığın solunda küçük sıra numarası (01, 02…) — Belge → Maliyet → Nakliye → Araç akışı */
-  step?: string;
+  children: React.ReactNode; collapsed?: boolean; onToggle?: () => void;
+  anchor?: string; step?: string;
 }) {
   return (
-    <div data-anchor={anchor} className={cn(
-      'rounded-2xl bg-white shadow-sm overflow-hidden mb-3',
-      accent ? 'ring-1 ring-[#1e3a8a]/20' : '',
-    )}>
+    <div
+      data-anchor={anchor}
+      className="bg-white rounded-2xl md:rounded-[20px] shadow-sm md:shadow-[0_8px_24px_rgba(0,0,0,0.04)] md:border md:border-[#ECECEC] overflow-hidden"
+    >
       <div
-        className={cn('flex items-center justify-between px-4 py-3 border-b border-[#F4F2EE]', collapsible ? 'cursor-pointer select-none' : '')}
-        onClick={collapsible ? onToggle : undefined}
+        className={cn(
+          'px-4 md:px-6 py-3 md:py-4 flex items-center justify-between gap-2 border-b border-[#F4F2EE]',
+          onToggle && 'cursor-pointer select-none',
+        )}
+        onClick={onToggle}
       >
-        <div className="flex items-center gap-2">
-          {icon && <span className="text-gray-400">{icon}</span>}
+        <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
+          {icon && <span className="text-gray-400 shrink-0">{icon}</span>}
           {step && <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 tabular-nums">{step}</span>}
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">{title}</span>
+          <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E] truncate">{title}</span>
         </div>
-        <div className="flex items-center gap-2">
-          {right && <div onClick={e => e.stopPropagation()}>{right}</div>}
-          {collapsible && (isCollapsed
-            ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-            : <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-          )}
+        <div className="flex items-center gap-2 shrink-0">
+          {right && <div className="flex items-center gap-2 md:gap-3" onClick={e => e.stopPropagation()}>{right}</div>}
+          {onToggle && (collapsed
+            ? <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+            : <ChevronUp className="h-3.5 w-3.5 text-gray-400" />)}
         </div>
       </div>
-      {!isCollapsed && <div className="px-4 py-3">{children}</div>}
+      {!collapsed && children}
     </div>
   );
 }

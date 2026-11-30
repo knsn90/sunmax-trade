@@ -36,7 +36,7 @@ import { OrderInfoRow } from '@/components/trade-files/OrderInfoRow';
 import { VehicleListCard } from '@/components/trade-files/VehiclePlatesRow';
 import { OrderStockCard } from '@/components/trade-files/OrderStockCard';
 import { LogisticsCard } from '@/components/trade-files/LogisticsCard';
-import { ActionItem, STATUS_META, AddDocMenu, Section, PanelLabel, GroupLabel, KV, DocRow, PAGE_PRIMARY } from '@/components/trade-files/detail/primitives';
+import { ActionItem, STATUS_META, AddDocMenu, DetailCard, PanelLabel, GroupLabel, KV, DocRow, PAGE_PRIMARY } from '@/components/trade-files/detail/primitives';
 import { BatchRollupRows } from '@/components/trade-files/detail/BatchRollupRows';
 import { PartilerCard, batchDeliveredAdmt } from '@/components/trade-files/detail/PartilerCard';
 import { TxnAmount, FinancialSummary } from '@/components/trade-files/detail/FinancialSummary';
@@ -822,9 +822,9 @@ export function TradeFileDetailPage() {
    */
   function scrollToSection(anchor: 'sale' | 'delivery' | 'documents') {
     const keys: Record<typeof anchor, string[]> = {
-      sale: ['saleDetails', 'm_saleDetails'],
-      delivery: ['delivery', 'm_delivery'],
-      documents: ['documents', 'm_docs'],
+      sale: ['saleDetails'],
+      delivery: ['delivery'],
+      documents: ['documents'],
     };
     keys[anchor].forEach(k => { if (collapsed[k]) toggleCard(k); });
     // Kapalı kart açılırken içerik yerleşsin
@@ -987,6 +987,325 @@ export function TradeFileDetailPage() {
         </div>
       </div>
     </div>
+  );
+
+
+  // ── Kartlar: mobil ve masaüstü düzen aynı kartları kullanır (DetailCard, responsive) ──
+  const saleDetailsCard = (
+    <DetailCard
+      anchor="sale"
+      icon={<TrendingUp className="h-4 w-4" />}
+      title={t('detail.saleDetails.title')}
+      collapsed={!!collapsed.saleDetails}
+      onToggle={() => toggleCard('saleDetails')}
+      right={<>
+    {writable && file.selling_price && file.eta && !['completed','cancelled'].includes(file.status) && (
+      <button onClick={e => { e.stopPropagation(); setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
+        <Bell className="h-3 w-3" /> {t('detail.btn.delay')}
+      </button>
+    )}
+    {writable && file.selling_price && (
+      <button onClick={e => { e.stopPropagation(); setEditSaleOpen(true); }} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1 hover:text-gray-600 transition-colors">
+        <Pencil className="h-3 w-3" /> {tc('btn.edit')}
+      </button>
+    )}
+      </>}
+    >
+      {    hasSaleDetails ? (
+      <div className="px-4 md:px-6 py-2">
+        <GroupLabel>Ticari</GroupLabel>
+        <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+          <span className="text-[12px] text-gray-500">{t('detail.saleDetails.salePrice')}</span>
+          <span className="text-[13px] font-bold text-gray-900">{file.selling_price ? `${fCurrency(file.selling_price, saleCcy)}/${tUnit}` : '—'}</span>
+        </div>
+        <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+          <span className="text-[12px] text-gray-500">{t('detail.saleDetails.purchase')}</span>
+          <span className="text-[13px] font-bold text-gray-900">{fCurrency(weightedPurchase, purchaseCcy)}/{tUnit}</span>
+        </div>
+        <OrderInfoRow file={file} field="tonnage_mt" writable={writable} label={`Sipariş (${tUnit})`} />
+        <OrderInfoRow file={file} field="payment_terms" writable={writable} />
+        <OrderInfoRow file={file} field="proforma_ref" writable={writable} />
+        <OrderInfoRow file={file} field="customer_ref" writable={writable} />
+        {extraSaleRows.map(r => (
+          <div key={r.label} className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+            <span className="text-[12px] text-gray-500">{r.label}</span>
+            <span className="text-[13px] font-bold text-gray-900">{r.value}</span>
+          </div>
+        ))}
+        <GroupLabel>Lojistik</GroupLabel>
+        <OrderInfoRow file={file} field="incoterms" writable={writable} />
+        <OrderInfoRow file={file} field="port_of_loading" writable={writable} />
+        <OrderInfoRow file={file} field="port_of_discharge" writable={writable} />
+        <OrderInfoRow file={file} field="eta" writable={writable} />
+        {file.revised_eta && (
+          <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+            <span className="text-[12px] text-gray-500">{t('detail.saleDetails.revisedEta')}</span>
+            <span className="flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+              <span className="text-[13px] font-bold text-amber-600">{fDate(file.revised_eta)}</span>
+            </span>
+          </div>
+        )}
+        {file.delay_notes && (
+          <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+            <span className="text-[12px] text-gray-500">{t('detail.saleDetails.delayReason')}</span>
+            <span className="text-[13px] font-bold text-gray-900 text-right max-w-[60%]">{file.delay_notes}</span>
+          </div>
+        )}
+        {!file.vessel_name && <OrderInfoRow file={file} field="vessel_name" writable={writable} />}
+        {file.vessel_name && (
+          <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC] last:border-0">
+            <span className="text-[12px] text-gray-500">{t('detail.saleDetails.vessel')}</span>
+            <a href={`https://magicport.ai/vessels?search=${encodeURIComponent(file.vessel_name)}`} target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1 text-[13px] font-bold hover:underline" style={{ color: accent }}
+              onClick={e => e.stopPropagation()}>
+              {file.vessel_name} <ExternalLink className="h-3 w-3 shrink-0" />
+            </a>
+          </div>
+        )}
+        {file.register_no && (
+          <div className="flex justify-between items-center py-2">
+            <span className="text-[12px] text-gray-500">{t('detail.saleDetails.register')}</span>
+            <span className="text-[13px] font-bold text-gray-900">{file.register_no}</span>
+          </div>
+        )}
+        <GroupLabel>Tedarik</GroupLabel>
+        {(file.suppliers?.length ?? 0) > 1 ? (
+          <div className="py-2 border-b border-dashed border-[#ECECEC]">
+            <div className="flex justify-between items-center mb-1.5">
+              <span className="text-[12px] text-gray-500">{t('detail.saleDetails.supplier')}</span>
+              <span className="text-[10px] font-semibold text-gray-400">{file.suppliers!.length} tedarikçi</span>
+            </div>
+            <div className="space-y-1">
+              {[...file.suppliers!].sort((a, b) => a.position - b.position).map((s) => (
+                <div key={s.id} className="flex items-center justify-between bg-gray-50 rounded-md px-2 py-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0" style={{ background: PAGE_PRIMARY }}>
+                      {s.position}
+                    </div>
+                    {s.supplier && (
+                      <EntityAvatar name={s.supplier.name} logoUrl={s.supplier.logo_url} size="xs" shape="square" />
+                    )}
+                    <span className="text-[12px] font-semibold text-gray-900 truncate">
+                      {s.supplier?.name ?? '—'}
+                    </span>
+                  </div>
+                  <div className="text-right shrink-0 ml-2">
+                    <div className="text-[11px] font-mono font-bold text-gray-900">
+                      {s.quantity_mt} {tUnit} · {fCurrency(s.purchase_price)}/{s.currency}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
+            <span className="text-[12px] text-gray-500">{t('detail.saleDetails.supplier')}</span>
+            {file.supplier ? (
+              <div className="flex items-center gap-2">
+                <EntityAvatar name={file.supplier.name} logoUrl={file.supplier.logo_url} size="xs" shape="square" />
+                <span className="text-[13px] font-bold text-gray-900">{file.supplier.name}</span>
+              </div>
+            ) : <span className="text-[13px] font-bold text-gray-900">—</span>}
+          </div>
+        )}
+      </div>
+    ) : (
+      <div className="px-4 md:px-6 py-4 flex items-center justify-center">
+        {isBatch && parentFile ? (
+          <button
+            onClick={handleSyncFromParent}
+            disabled={updateSaleDetails.isPending}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors disabled:opacity-50"
+          >
+            <Layers className="h-3 w-3" />
+            {updateSaleDetails.isPending ? 'Kopyalanıyor…' : 'Ana Dosyadan Kopyala'}
+          </button>
+        ) : (
+          <span className="text-[12px] text-amber-700 font-medium">{t('detail.saleDetails.noSaleDetails')}</span>
+        )}
+      </div>
+    )}
+    </DetailCard>
+  );
+
+  const deliveryCard = ((file.delivered_admt || (isPartial && batchesTonnage > 0) || ['sale', 'delivery', 'completed'].includes(file.status)) ) ? (
+    <DetailCard
+      anchor="delivery"
+      icon={<Truck className="h-4 w-4" />}
+      title={t('detail.delivery.title')}
+      collapsed={!!collapsed.delivery}
+      onToggle={() => toggleCard('delivery')}
+      right={<>
+    {writable && (
+      <button onClick={e => { e.stopPropagation(); setDeliveryOpen(true); }} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1 hover:text-gray-600 transition-colors">
+        <Pencil className="h-3 w-3" /> {tc('btn.edit')}
+      </button>
+    )}
+      </>}
+    >
+    <div className="px-4 md:px-6 py-3 grid grid-cols-2 gap-x-4 md:gap-x-6">
+      {isPartial ? <KV label={t('detail.delivery.admt')} value={fN(deliveryAdmt, 3)} bold /> : <OrderInfoRow file={file} field="delivered_admt" writable={writable} label={`Teslim (${tUnit})`} />}
+      {isPartial ? <BatchRollupRows file={file} /> : (
+        <>
+      <OrderInfoRow file={file} field="gross_weight_kg" writable={writable} />
+      <OrderInfoRow file={file} field="packages" writable={writable} />
+      <OrderInfoRow file={file} field="arrival_date" writable={writable} />
+      <OrderInfoRow file={file} field="bl_number" writable={writable} />
+      <OrderInfoRow file={file} field="septi_ref" writable={writable} />
+<OrderInfoRow file={file} field="insurance_tr" writable={writable} />
+<OrderInfoRow file={file} field="insurance_ir" writable={writable} />
+        </>
+      )}
+    </div>
+    </DetailCard>
+  ) : null;
+
+  const documentsCard = ((hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) ) ? (
+    <DetailCard
+      anchor="documents"
+      step="01"
+      icon={<FileText className="h-4 w-4" />}
+      title={t('detail.documents.title')}
+      collapsed={!!collapsed.documents}
+      onToggle={() => toggleCard('documents')}
+      right={docHeaderActions}
+    >
+      <div className="px-2 md:px-4 py-2">
+    {!hasDocs && !consolidatedPL && !consolidatedInv && <p className="text-[12px] text-gray-400 py-2 px-2">Henüz belge yok</p>}
+    {!isPartial && !isBatch && file.proformas?.map((pi) => (
+      <DocRow key={pi.id} no={pi.proforma_no} date={fDate(pi.proforma_date)} amount={fCurrency(pi.total, (pi.currency ?? "USD") as CurrencyCode)} status={pi.doc_status ?? 'draft'} onRenameNo={writable ? makeProformaRename(pi.id) : undefined}>
+        <ApprovalActions table="proformas" id={pi.id} currentStatus={pi.doc_status ?? 'draft'} />
+        {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPI(pi); setProformaOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
+        {settings && (<button onClick={() => printProforma(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
+        {settings && (<button disabled={dropboxUploadingId === pi.id} onClick={() => handleUploadToDropbox(pi.id, `${pi.proforma_no}`, generateProformaHtml(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePI.mutate(pi.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+      </DocRow>
+    ))}
+    {file.invoices?.filter(i => i.invoice_type === 'sale').map((inv) => (
+      <DocRow key={inv.id} no={inv.invoice_no} date={fDate(inv.invoice_date)} amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)} status={inv.doc_status ?? 'draft'} onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}>
+        <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
+        {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditSaleInvoice(inv); setSaleInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
+        {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
+        {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+      </DocRow>
+    ))}
+    {file.invoices?.filter(i => i.invoice_type === 'commercial').map((inv) => (
+      <DocRow key={inv.id} no={inv.invoice_no} date={fDate(inv.invoice_date)} amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)} status={inv.doc_status ?? 'draft'} onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}>
+        <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
+        {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditInvoice(inv); setInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
+        {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
+        {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deleteInv.mutate(inv.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+      </DocRow>
+    ))}
+    {totalInvRow}
+    {totalPlRow}
+    {file.packing_lists?.map((pl) => (
+      <DocRow key={pl.id} no={pl.packing_list_no} date={t('detail.documents.vehicles', { count: pl.packing_list_items?.length ?? 0, admt: fN(pl.total_admt, 3) })} status={pl.doc_status ?? 'draft'} onRenameNo={writable ? makePLRename(pl.id) : undefined}>
+        <ApprovalActions table="packing_lists" id={pl.id} currentStatus={pl.doc_status ?? 'draft'} />
+        {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPL(pl); setPackingOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
+        {settings && (<button onClick={() => printPackingList(pl, settings, (pl.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
+        {settings && (<button disabled={dropboxUploadingId === pl.id} onClick={() => handleUploadToDropbox(pl.id, `${pl.packing_list_no}`, generatePackingListHtml(pl, settings, (pl.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
+        {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePL.mutate(pl.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
+      </DocRow>
+    ))}
+      </div>
+    </DetailCard>
+  ) : null;
+
+  const expensesCard = (
+    <DetailCard
+      step="02"
+      icon={<Receipt className="h-4 w-4" />}
+      title={t('detail.expenses.title')}
+      collapsed={!!collapsed.expenses}
+      onToggle={() => toggleCard('expenses')}
+      right={<>
+    {writable && (
+      <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
+        <button onClick={() => {
+            if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('purchase'); }
+            else setPurchaseInvOpen(true);
+          }} className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500"><Plus className="h-3 w-3" /> {t('detail.expenses.addPurchase')}</button>
+        <button onClick={() => {
+            if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('svc'); }
+            else setSvcInvOpen(true);
+          }} className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500"><Plus className="h-3 w-3" /> {t('detail.expenses.addService')}</button>
+      </div>
+    )}
+      </>}
+    >
+      <div className="px-4 md:px-6 py-2">
+    {expenses.length === 0 ? (
+      <div className="text-[12px] text-gray-400 py-4 text-center">{t('detail.expenses.noRecords')}</div>
+    ) : (
+      expenses.map(txn => (
+        <div key={txn.id} className="flex items-center justify-between py-2.5 border-b border-[#F4F2EE] last:border-0">
+          <div className="min-w-0">
+            <div className="text-[12px] font-medium text-gray-800 truncate">{txn.description || '—'}</div>
+            <div className="text-[10px] text-gray-400">{txn.transaction_date} · {tc(`txType.${txn.transaction_type}`)}</div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 ml-4">
+            <TxnAmount txn={txn} className="text-[13px] font-bold text-gray-800" />
+            <span className={cn('text-[9px] px-2 py-0.5 rounded-full font-bold',
+              txn.payment_status === 'paid' ? 'bg-green-100 text-green-700'
+              : txn.payment_status === 'partial' ? 'bg-amber-100 text-amber-700'
+              : 'bg-gray-100 text-gray-600'
+            )}>{tc(`payStatus.${txn.payment_status}`)}</span>
+          </div>
+        </div>
+      ))
+    )}
+      </div>
+    </DetailCard>
+  );
+
+  const partilerCard = showPartilerCard ? (
+    <PartilerCard
+      file={file}
+      writable={writable}
+      accent={accent}
+      onNewBatch={() => setBatchOpen(true)}
+      collapsed={!!collapsed.partiler}
+      onToggle={() => toggleCard('partiler')}
+    />
+  ) : null;
+
+  const transportCard = (!isPartial && ['sale', 'delivery', 'completed'].includes(file.status)) ? (
+    <div>
+      {/* Başlık: diğer kartlarla aynı normal görünüm (soluk/disabled değil) — içindeki form aktif */}
+      <button
+        className="w-full flex items-center justify-between px-2 py-2 mb-2 rounded-xl hover:bg-gray-100/60 transition-colors"
+        onClick={() => toggleCard('transport')}
+      >
+        <div className="flex items-center gap-2.5">
+          <Truck className="h-4 w-4 text-gray-400" />
+          <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 tabular-nums">03</span>
+          <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.transport.title')}</span>
+        </div>
+        {collapsed.transport
+          ? <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+          : <ChevronUp className="h-3.5 w-3.5 text-gray-400" />
+        }
+      </button>
+      {!collapsed.transport && <TransportPlanSection file={file} writable={writable} />}
+    </div>
+  ) : null;
+
+  const notesCard = (
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+    <NotesSection tradeFileId={file.id} />
+    <AttachmentsSection
+    dropboxFolderPath={file.dropbox_folder_path}
+    onPickFolder={writable ? () => setDropboxPickerOpen(true) : undefined}
+      tradeFileId={file.id}
+      customerName={file.customer?.name ?? ''}
+      fileNo={file.file_no}
+      dropboxFolderUrl={file.dropbox_folder_url}
+    />
+  </div>
   );
 
   return (
@@ -1152,349 +1471,18 @@ export function TradeFileDetailPage() {
 
         {financialSummary && <div className="mb-3">{financialSummary}</div>}
 
-        {/* ── Sale Details ─────────────────────────────────────────────── */}
-        <Section
-          anchor="sale"
-          title={t('detail.saleDetails.title')}
-          icon={<TrendingUp className="h-3.5 w-3.5" />}
-          accent
-          collapsible
-          isCollapsed={!!collapsed.m_saleDetails}
-          onToggle={() => toggleCard('m_saleDetails')}
-          right={writable && file.selling_price ? (
-            <div className="flex items-center gap-2">
-              {file.eta && !['completed','cancelled'].includes(file.status) && (
-                <button onClick={() => { setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
-                  <Bell className="h-3 w-3" /> {t('detail.btn.delay')}
-                </button>
-              )}
-              <button onClick={() => setEditSaleOpen(true)} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1">
-                <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-              </button>
-            </div>
-          ) : undefined}
-        >
-          {hasSaleDetails ? (
-            <>
-              <GroupLabel>Ticari</GroupLabel>
-              <KV label={t('detail.saleDetails.salePrice')} value={file.selling_price ? `${fCurrency(file.selling_price, saleCcy)}/${tUnit}` : '—'} bold />
-              <KV label={t('detail.saleDetails.purchase')} value={`${fCurrency(weightedPurchase, purchaseCcy)}/${tUnit}`} />
-              <OrderInfoRow file={file} field="tonnage_mt" writable={writable} label={`Sipariş (${tUnit})`} />
-              <OrderInfoRow file={file} field="payment_terms" writable={writable} />
-              <OrderInfoRow file={file} field="proforma_ref" writable={writable} />
-              <OrderInfoRow file={file} field="customer_ref" writable={writable} />
-              {extraSaleRows.map(r => <KV key={r.label} label={r.label} value={r.value} />)}
-              <GroupLabel>Lojistik</GroupLabel>
-              <OrderInfoRow file={file} field="incoterms" writable={writable} />
-              <OrderInfoRow file={file} field="port_of_loading" writable={writable} />
-              <OrderInfoRow file={file} field="port_of_discharge" writable={writable} />
-              <OrderInfoRow file={file} field="eta" writable={writable} />
-              {file.revised_eta && (
-                <KV label={t('detail.saleDetails.revisedEta')} value={
-                  <span className="flex items-center gap-1.5">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                    <span className="font-bold text-amber-600">{fDate(file.revised_eta)}</span>
-                  </span>
-                } />
-              )}
-              {file.delay_notes && <KV label={t('detail.saleDetails.delayReason')} value={file.delay_notes} />}
-              {!file.vessel_name && <OrderInfoRow file={file} field="vessel_name" writable={writable} />}
-              {file.vessel_name && (
-                <KV label={t('detail.saleDetails.vessel')} value={
-                  <a
-                    href={`https://magicport.ai/vessels?search=${encodeURIComponent(file.vessel_name)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[#1e3a8a] hover:underline font-medium"
-                    onClick={e => e.stopPropagation()}
-                  >
-                    {file.vessel_name}
-                    <ExternalLink className="h-3 w-3 shrink-0" />
-                  </a>
-                } />
-              )}
-              {file.register_no && <KV label={t('detail.saleDetails.register')} value={file.register_no} />}
-              <GroupLabel>Tedarik</GroupLabel>
-              <KV
-                label={t('detail.saleDetails.supplier')}
-                value={
-                  (file.suppliers?.length ?? 0) > 1
-                    ? `${file.suppliers!.length} tedarikçi`
-                    : (file.supplier?.name ?? '—')
-                }
-              />
-            </>
-          ) : (
-            <div className="py-2 text-center">
-              {isBatch && parentFile ? (
-                <button
-                  onClick={handleSyncFromParent}
-                  disabled={updateSaleDetails.isPending}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors disabled:opacity-50"
-                >
-                  <Layers className="h-3 w-3" />
-                  {updateSaleDetails.isPending ? 'Kopyalanıyor…' : 'Ana Dosyadan Kopyala'}
-                </button>
-              ) : (
-                <p className="text-[12px] text-amber-700 font-medium">{t('detail.saleDetails.noSaleDetails')}</p>
-              )}
-            </div>
-          )}
-        </Section>
-
-        {/* ── Delivery ─────────────────────────────────────────────────── */}
-        {(file.delivered_admt || (isPartial && batchesTonnage > 0) || ['sale', 'delivery', 'completed'].includes(file.status)) && (
-          <Section
-            anchor="delivery"
-            title={t('detail.delivery.title')}
-            icon={<Truck className="h-3.5 w-3.5" />}
-            collapsible
-            isCollapsed={!!collapsed.m_delivery}
-            onToggle={() => toggleCard('m_delivery')}
-            right={writable ? (
-              <button onClick={() => setDeliveryOpen(true)} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1">
-                <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-              </button>
-            ) : undefined}
-          >
-            <div className="grid grid-cols-2 gap-x-4">
-              {isPartial ? <KV label={t('detail.delivery.admt')} value={fN(deliveryAdmt, 3)} bold /> : <OrderInfoRow file={file} field="delivered_admt" writable={writable} label={`Teslim (${tUnit})`} />}
-              {isPartial ? <BatchRollupRows file={file} /> : (
-                <>
-              <OrderInfoRow file={file} field="gross_weight_kg" writable={writable} />
-              <OrderInfoRow file={file} field="packages" writable={writable} />
-              <OrderInfoRow file={file} field="arrival_date" writable={writable} />
-              <OrderInfoRow file={file} field="bl_number" writable={writable} />
-              <OrderInfoRow file={file} field="septi_ref" writable={writable} />
-<OrderInfoRow file={file} field="insurance_tr" writable={writable} />
-<OrderInfoRow file={file} field="insurance_ir" writable={writable} />
-                </>
-              )}
-            </div>
-          </Section>
-        )}
+        <div className="mb-3">{saleDetailsCard}</div>
+        {deliveryCard && <div className="mb-3">{deliveryCard}</div>}
 
         {vehicleListCard && <div className="mb-3">{vehicleListCard}</div>}
         {stockCard && <div className="mb-3">{stockCard}</div>}
         {logisticsCard && <div className="mb-3">{logisticsCard}</div>}
 
-        {/* ── Documents ────────────────────────────────────────────────── */}
-        {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (
-          <Section anchor="documents" step="01" title={t('detail.documents.title')} icon={<FileText className="h-3.5 w-3.5" />}
-            right={docHeaderActions}
-            collapsible isCollapsed={!!collapsed.m_docs} onToggle={() => toggleCard('m_docs')}>
-            {!hasDocs && !consolidatedPL && !consolidatedInv && <p className="text-[12px] text-gray-400 py-2">Henüz belge yok</p>}
-            {/* Proformas — sadece normal dosyalarda */}
-            {!isPartial && !isBatch && file.proformas?.map((pi) => (
-              <DocRow
-                key={pi.id}
-                no={pi.proforma_no}
-                date={fDate(pi.proforma_date)}
-                amount={fCurrency(pi.total, (pi.currency ?? "USD") as CurrencyCode)}
-                status={pi.doc_status ?? 'draft'}
-                onRenameNo={writable ? makeProformaRename(pi.id) : undefined}
-              >
-                <ApprovalActions table="proformas" id={pi.id} currentStatus={pi.doc_status ?? 'draft'} />
-                {writable && (pi.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { setEditPI(pi); setProformaOpen(true); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                  </button>
-                )}
-                {settings && (
-                  <button onClick={() => printProforma(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved')}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Printer className="h-3 w-3" /> {tc('btn.print')}
-                  </button>
-                )}
-                {settings && (<button disabled={dropboxUploadingId === pi.id} onClick={() => handleUploadToDropbox(pi.id, `${pi.proforma_no}`, generateProformaHtml(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                {writable && (pi.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePI.mutate(pi.id); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </DocRow>
-            ))}
-
-            {/* Sale Invoices */}
-            {file.invoices?.filter(i => i.invoice_type === 'sale').map((inv) => (
-              <DocRow
-                key={inv.id}
-                no={inv.invoice_no}
-                date={fDate(inv.invoice_date)}
-                amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)}
-                status={inv.doc_status ?? 'draft'}
-                onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}
-              >
-                <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
-                {writable && (inv.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { setEditSaleInvoice(inv); setSaleInvoiceOpen(true); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                  </button>
-                )}
-                {settings && (
-                  <button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Printer className="h-3 w-3" /> {tc('btn.print')}
-                  </button>
-                )}
-                {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-              </DocRow>
-            ))}
-
-            {/* Com-Invoices */}
-            {file.invoices?.filter(i => i.invoice_type === 'commercial').map((inv) => (
-              <DocRow
-                key={inv.id}
-                no={inv.invoice_no}
-                date={fDate(inv.invoice_date)}
-                amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)}
-                status={inv.doc_status ?? 'draft'}
-                onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}
-              >
-                <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
-                {writable && (inv.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { setEditInvoice(inv); setInvoiceOpen(true); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                  </button>
-                )}
-                {settings && (
-                  <button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Printer className="h-3 w-3" /> {tc('btn.print')}
-                  </button>
-                )}
-                {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                {writable && (inv.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deleteInv.mutate(inv.id); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </DocRow>
-            ))}
-
-            {/* Packing Lists */}
-            {totalInvRow}
-            {totalPlRow}
-            {file.packing_lists?.map((pl) => (
-              <DocRow
-                key={pl.id}
-                no={pl.packing_list_no}
-                date={t('detail.documents.vehicles', { count: pl.packing_list_items?.length ?? 0, admt: fN(pl.total_admt, 3) })}
-                status={pl.doc_status ?? 'draft'}
-                onRenameNo={writable ? makePLRename(pl.id) : undefined}
-              >
-                <ApprovalActions table="packing_lists" id={pl.id} currentStatus={pl.doc_status ?? 'draft'} />
-                {writable && (pl.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { setEditPL(pl); setPackingOpen(true); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                  </button>
-                )}
-                {settings && (
-                  <button onClick={() => printPackingList(pl, settings, (pl.doc_status ?? 'draft') !== 'approved')}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1">
-                    <Printer className="h-3 w-3" /> {tc('btn.print')}
-                  </button>
-                )}
-                {settings && (<button disabled={dropboxUploadingId === pl.id} onClick={() => handleUploadToDropbox(pl.id, `${pl.packing_list_no}`, generatePackingListHtml(pl, settings, (pl.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                {writable && (pl.doc_status ?? 'draft') !== 'approved' && (
-                  <button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePL.mutate(pl.id); }}
-                    className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </DocRow>
-            ))}
-          </Section>
-        )}
-
-        {/* ── Expenses ─────────────────────────────────────────────────── */}
-        <Section
-          step="02"
-          title={t('detail.expenses.title')}
-          icon={<Receipt className="h-3.5 w-3.5" />}
-          collapsible
-          isCollapsed={!!collapsed.m_expenses}
-          onToggle={() => toggleCard('m_expenses')}
-          right={writable ? (
-            <div className="flex gap-1.5">
-              <button onClick={() => {
-                if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('purchase'); }
-                else setPurchaseInvOpen(true);
-              }}
-                className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500">
-                <Plus className="h-3 w-3" /> {t('detail.expenses.addPurchase')}
-              </button>
-              <button onClick={() => {
-                if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('svc'); }
-                else setSvcInvOpen(true);
-              }}
-                className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500">
-                <Plus className="h-3 w-3" /> {t('detail.expenses.addService')}
-              </button>
-            </div>
-          ) : undefined}
-        >
-          {expenses.length === 0 ? (
-            <div className="text-[12px] text-gray-400 py-2 text-center">{t('detail.expenses.noRecords')}</div>
-          ) : (
-            expenses.map(txn => (
-              <div key={txn.id} className="flex items-center justify-between py-2 border-b border-[#F4F2EE] last:border-0">
-                <div className="min-w-0">
-                  <div className="text-[12px] font-medium text-gray-800 truncate">{txn.description || '—'}</div>
-                  <div className="text-[10px] text-gray-400">{txn.transaction_date} · {tc(`txType.${txn.transaction_type}`)}</div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 ml-2">
-                  <TxnAmount txn={txn} className="text-[12px] font-bold text-gray-800" />
-                  <span className={cn(
-                    'text-[9px] px-2 py-0.5 rounded-full font-bold',
-                    txn.payment_status === 'paid' ? 'bg-green-100 text-green-700'
-                    : txn.payment_status === 'partial' ? 'bg-amber-100 text-amber-700'
-                    : 'bg-gray-100 text-gray-600'
-                  )}>{tc(`payStatus.${txn.payment_status}`)}</span>
-                </div>
-              </div>
-            ))
-          )}
-        </Section>
-
-        {/* ── Partiler (mobil) — parti varsa; parti yokken satış aşamasında 'Yeni Parti' girişi ── */}
-        {showPartilerCard && (
-          <PartilerCard
-            file={file}
-            writable={writable}
-            accent={accent}
-            onNewBatch={() => setBatchOpen(true)}
-            collapsed={!!collapsed.m_partiler}
-            onToggle={() => toggleCard('m_partiler')}
-          />
-        )}
-
-        {/* ── Transport Plan ───────────────────────────────────────────── */}
-        {!isPartial && ['sale', 'delivery', 'completed'].includes(file.status) && (
-          <Section step="03" title={t('detail.transport.title')} icon={<Truck className="h-3.5 w-3.5" />}
-            collapsible isCollapsed={!!collapsed.m_transport} onToggle={() => toggleCard('m_transport')}>
-            <TransportPlanSection file={file} writable={writable} />
-          </Section>
-        )}
-
-        {/* ── Notes + Attachments (split) ──────────────────────────────── */}
-        <div className="grid grid-cols-1 gap-3">
-          <NotesSection tradeFileId={file.id} />
-          <AttachmentsSection
-              dropboxFolderPath={file.dropbox_folder_path}
-              onPickFolder={writable ? () => setDropboxPickerOpen(true) : undefined}
-            tradeFileId={file.id}
-            customerName={file.customer?.name ?? ''}
-            fileNo={file.file_no}
-            dropboxFolderUrl={file.dropbox_folder_url}
-          />
-        </div>{/* end notes+attachments grid */}
+        {documentsCard && <div className="mb-3">{documentsCard}</div>}
+        <div className="mb-3">{expensesCard}</div>
+        {partilerCard && <div className="mb-3">{partilerCard}</div>}
+        {transportCard && <div className="mb-3">{transportCard}</div>}
+        {notesCard}
 
         </div>{/* end px-3 */}
       </div>{/* end md:hidden */}
@@ -1757,197 +1745,11 @@ export function TradeFileDetailPage() {
 
             {financialSummary}
 
-            {/* ── Sale Details — always first ────────────────────────────── */}
-            <div data-anchor="sale" className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
-              <div
-                className="px-6 py-4 flex items-center justify-between border-b border-[#F4F2EE] cursor-pointer select-none"
-                onClick={() => toggleCard('saleDetails')}
-              >
-                <div className="flex items-center gap-2.5">
-                  <TrendingUp className="h-4 w-4 text-gray-400" />
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.saleDetails.title')}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  {writable && file.selling_price && file.eta && !['completed','cancelled'].includes(file.status) && (
-                    <button onClick={e => { e.stopPropagation(); setDelayOpen(true); }} className="text-[11px] font-semibold text-amber-500 flex items-center gap-1">
-                      <Bell className="h-3 w-3" /> {t('detail.btn.delay')}
-                    </button>
-                  )}
-                  {writable && file.selling_price && (
-                    <button onClick={e => { e.stopPropagation(); setEditSaleOpen(true); }} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1 hover:text-gray-600 transition-colors">
-                      <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                    </button>
-                  )}
-                  {collapsed.saleDetails ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
-                </div>
-              </div>
-              {!collapsed.saleDetails && (
-                hasSaleDetails ? (
-                  <div className="px-6 py-2">
-                    <GroupLabel>Ticari</GroupLabel>
-                    <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                      <span className="text-[12px] text-gray-500">{t('detail.saleDetails.salePrice')}</span>
-                      <span className="text-[13px] font-bold text-gray-900">{file.selling_price ? `${fCurrency(file.selling_price, saleCcy)}/${tUnit}` : '—'}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                      <span className="text-[12px] text-gray-500">{t('detail.saleDetails.purchase')}</span>
-                      <span className="text-[13px] font-bold text-gray-900">{fCurrency(weightedPurchase, purchaseCcy)}/{tUnit}</span>
-                    </div>
-                    <OrderInfoRow file={file} field="tonnage_mt" writable={writable} label={`Sipariş (${tUnit})`} />
-                    <OrderInfoRow file={file} field="payment_terms" writable={writable} />
-                    <OrderInfoRow file={file} field="proforma_ref" writable={writable} />
-                    <OrderInfoRow file={file} field="customer_ref" writable={writable} />
-                    {extraSaleRows.map(r => (
-                      <div key={r.label} className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                        <span className="text-[12px] text-gray-500">{r.label}</span>
-                        <span className="text-[13px] font-bold text-gray-900">{r.value}</span>
-                      </div>
-                    ))}
-                    <GroupLabel>Lojistik</GroupLabel>
-                    <OrderInfoRow file={file} field="incoterms" writable={writable} />
-                    <OrderInfoRow file={file} field="port_of_loading" writable={writable} />
-                    <OrderInfoRow file={file} field="port_of_discharge" writable={writable} />
-                    <OrderInfoRow file={file} field="eta" writable={writable} />
-                    {file.revised_eta && (
-                      <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                        <span className="text-[12px] text-gray-500">{t('detail.saleDetails.revisedEta')}</span>
-                        <span className="flex items-center gap-1.5">
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                          <span className="text-[13px] font-bold text-amber-600">{fDate(file.revised_eta)}</span>
-                        </span>
-                      </div>
-                    )}
-                    {file.delay_notes && (
-                      <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                        <span className="text-[12px] text-gray-500">{t('detail.saleDetails.delayReason')}</span>
-                        <span className="text-[13px] font-bold text-gray-900 text-right max-w-[60%]">{file.delay_notes}</span>
-                      </div>
-                    )}
-                    {!file.vessel_name && <OrderInfoRow file={file} field="vessel_name" writable={writable} />}
-                    {file.vessel_name && (
-                      <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC] last:border-0">
-                        <span className="text-[12px] text-gray-500">{t('detail.saleDetails.vessel')}</span>
-                        <a href={`https://magicport.ai/vessels?search=${encodeURIComponent(file.vessel_name)}`} target="_blank" rel="noopener noreferrer"
-                          className="flex items-center gap-1 text-[13px] font-bold hover:underline" style={{ color: accent }}
-                          onClick={e => e.stopPropagation()}>
-                          {file.vessel_name} <ExternalLink className="h-3 w-3 shrink-0" />
-                        </a>
-                      </div>
-                    )}
-                    {file.register_no && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-[12px] text-gray-500">{t('detail.saleDetails.register')}</span>
-                        <span className="text-[13px] font-bold text-gray-900">{file.register_no}</span>
-                      </div>
-                    )}
-                    <GroupLabel>Tedarik</GroupLabel>
-                    {(file.suppliers?.length ?? 0) > 1 ? (
-                      <div className="py-2 border-b border-dashed border-[#ECECEC]">
-                        <div className="flex justify-between items-center mb-1.5">
-                          <span className="text-[12px] text-gray-500">{t('detail.saleDetails.supplier')}</span>
-                          <span className="text-[10px] font-semibold text-gray-400">{file.suppliers!.length} tedarikçi</span>
-                        </div>
-                        <div className="space-y-1">
-                          {[...file.suppliers!].sort((a, b) => a.position - b.position).map((s) => (
-                            <div key={s.id} className="flex items-center justify-between bg-gray-50 rounded-md px-2 py-1.5">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0" style={{ background: PAGE_PRIMARY }}>
-                                  {s.position}
-                                </div>
-                                {s.supplier && (
-                                  <EntityAvatar name={s.supplier.name} logoUrl={s.supplier.logo_url} size="xs" shape="square" />
-                                )}
-                                <span className="text-[12px] font-semibold text-gray-900 truncate">
-                                  {s.supplier?.name ?? '—'}
-                                </span>
-                              </div>
-                              <div className="text-right shrink-0 ml-2">
-                                <div className="text-[11px] font-mono font-bold text-gray-900">
-                                  {s.quantity_mt} {tUnit} · {fCurrency(s.purchase_price)}/{s.currency}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex justify-between items-center py-2 border-b border-dashed border-[#ECECEC]">
-                        <span className="text-[12px] text-gray-500">{t('detail.saleDetails.supplier')}</span>
-                        {file.supplier ? (
-                          <div className="flex items-center gap-2">
-                            <EntityAvatar name={file.supplier.name} logoUrl={file.supplier.logo_url} size="xs" shape="square" />
-                            <span className="text-[13px] font-bold text-gray-900">{file.supplier.name}</span>
-                          </div>
-                        ) : <span className="text-[13px] font-bold text-gray-900">—</span>}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="px-6 py-4 flex items-center justify-center">
-                    {isBatch && parentFile ? (
-                      <button
-                        onClick={handleSyncFromParent}
-                        disabled={updateSaleDetails.isPending}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors disabled:opacity-50"
-                      >
-                        <Layers className="h-3 w-3" />
-                        {updateSaleDetails.isPending ? 'Kopyalanıyor…' : 'Ana Dosyadan Kopyala'}
-                      </button>
-                    ) : (
-                      <span className="text-[12px] text-amber-700 font-medium">{t('detail.saleDetails.noSaleDetails')}</span>
-                    )}
-                  </div>
-                )
-              )}
-            </div>
+            {saleDetailsCard}
 
-            {/* ── Partiler — parti varsa; parti yokken satış aşamasında 'Yeni Parti' girişi ── */}
-            {showPartilerCard && (
-              <PartilerCard
-                file={file}
-                writable={writable}
-                accent={accent}
-                onNewBatch={() => setBatchOpen(true)}
-                collapsed={!!collapsed.partiler}
-                onToggle={() => toggleCard('partiler')}
-              />
-            )}
+            {partilerCard}
 
-            {/* Delivery */}
-            {(file.delivered_admt || (isPartial && batchesTonnage > 0) || ['sale', 'delivery', 'completed'].includes(file.status)) && (
-              <div data-anchor="delivery" className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
-                <div className="px-6 py-4 flex items-center justify-between border-b border-[#F4F2EE] cursor-pointer select-none" onClick={() => toggleCard('delivery')}>
-                  <div className="flex items-center gap-2.5">
-                    <Truck className="h-4 w-4 text-gray-400" />
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.delivery.title')}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {writable && (
-                      <button onClick={e => { e.stopPropagation(); setDeliveryOpen(true); }} className="text-[11px] font-semibold text-gray-400 flex items-center gap-1 hover:text-gray-600 transition-colors">
-                        <Pencil className="h-3 w-3" /> {tc('btn.edit')}
-                      </button>
-                    )}
-                    {collapsed.delivery ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
-                  </div>
-                </div>
-                {!collapsed.delivery && (
-                  <div className="px-6 py-3 grid grid-cols-2 gap-x-6">
-                    {isPartial ? <KV label={t('detail.delivery.admt')} value={fN(deliveryAdmt, 3)} bold /> : <OrderInfoRow file={file} field="delivered_admt" writable={writable} label={`Teslim (${tUnit})`} />}
-                    {isPartial ? <BatchRollupRows file={file} /> : (
-                      <>
-                    <OrderInfoRow file={file} field="gross_weight_kg" writable={writable} />
-                    <OrderInfoRow file={file} field="packages" writable={writable} />
-                    <OrderInfoRow file={file} field="arrival_date" writable={writable} />
-                    <OrderInfoRow file={file} field="bl_number" writable={writable} />
-                    <OrderInfoRow file={file} field="septi_ref" writable={writable} />
-<OrderInfoRow file={file} field="insurance_tr" writable={writable} />
-<OrderInfoRow file={file} field="insurance_ir" writable={writable} />
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {deliveryCard}
 
             {vehicleListCard}
 
@@ -1955,145 +1757,13 @@ export function TradeFileDetailPage() {
 
             {logisticsCard}
 
-            {/* Documents */}
-            {(hasDocs || !!consolidatedPL || !!consolidatedInv || docMenuItems.length > 0 || (writable && docGen.available)) && (
-              <div data-anchor="documents" className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
-                <div className="px-6 py-4 flex items-center justify-between border-b border-[#F4F2EE] cursor-pointer select-none" onClick={() => toggleCard('documents')}>
-                  <div className="flex items-center gap-2.5">
-                    <FileText className="h-4 w-4 text-gray-400" />
-                    <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 tabular-nums">01</span>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.documents.title')}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div onClick={e => e.stopPropagation()}>{docHeaderActions}</div>
-                    {collapsed.documents ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
-                  </div>
-                </div>
-                {!collapsed.documents && <div className="px-4 py-2">
-                  {!hasDocs && !consolidatedPL && !consolidatedInv && <p className="text-[12px] text-gray-400 py-2 px-2">Henüz belge yok</p>}
-                  {!isPartial && !isBatch && file.proformas?.map((pi) => (
-                    <DocRow key={pi.id} no={pi.proforma_no} date={fDate(pi.proforma_date)} amount={fCurrency(pi.total, (pi.currency ?? "USD") as CurrencyCode)} status={pi.doc_status ?? 'draft'} onRenameNo={writable ? makeProformaRename(pi.id) : undefined}>
-                      <ApprovalActions table="proformas" id={pi.id} currentStatus={pi.doc_status ?? 'draft'} />
-                      {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPI(pi); setProformaOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
-                      {settings && (<button onClick={() => printProforma(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-                      {settings && (<button disabled={dropboxUploadingId === pi.id} onClick={() => handleUploadToDropbox(pi.id, `${pi.proforma_no}`, generateProformaHtml(pi, settings, defaultBank, file, (pi.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                      {writable && (pi.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePI.mutate(pi.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
-                    </DocRow>
-                  ))}
-                  {file.invoices?.filter(i => i.invoice_type === 'sale').map((inv) => (
-                    <DocRow key={inv.id} no={inv.invoice_no} date={fDate(inv.invoice_date)} amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)} status={inv.doc_status ?? 'draft'} onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}>
-                      <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
-                      {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditSaleInvoice(inv); setSaleInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
-                      {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-                      {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                    </DocRow>
-                  ))}
-                  {file.invoices?.filter(i => i.invoice_type === 'commercial').map((inv) => (
-                    <DocRow key={inv.id} no={inv.invoice_no} date={fDate(inv.invoice_date)} amount={fCurrency(inv.total, (inv.currency ?? "USD") as CurrencyCode)} status={inv.doc_status ?? 'draft'} onRenameNo={writable ? makeInvoiceRename(inv.id) : undefined}>
-                      <ApprovalActions table="invoices" id={inv.id} currentStatus={inv.doc_status ?? 'draft'} />
-                      {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditInvoice(inv); setInvoiceOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
-                      {settings && (<button onClick={() => printInvoice(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-                      {settings && (<button disabled={dropboxUploadingId === inv.id} onClick={() => handleUploadToDropbox(inv.id, `${inv.invoice_no}`, generateInvoiceHtml(inv, settings, defaultBank, (inv.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                      {writable && (inv.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deleteInv.mutate(inv.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
-                    </DocRow>
-                  ))}
-                  {totalInvRow}
-                  {totalPlRow}
-                  {file.packing_lists?.map((pl) => (
-                    <DocRow key={pl.id} no={pl.packing_list_no} date={t('detail.documents.vehicles', { count: pl.packing_list_items?.length ?? 0, admt: fN(pl.total_admt, 3) })} status={pl.doc_status ?? 'draft'} onRenameNo={writable ? makePLRename(pl.id) : undefined}>
-                      <ApprovalActions table="packing_lists" id={pl.id} currentStatus={pl.doc_status ?? 'draft'} />
-                      {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { setEditPL(pl); setPackingOpen(true); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Pencil className="h-3 w-3" /> {tc('btn.edit')}</button>)}
-                      {settings && (<button onClick={() => printPackingList(pl, settings, (pl.doc_status ?? 'draft') !== 'approved')} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 flex items-center gap-1"><Printer className="h-3 w-3" /> {tc('btn.print')}</button>)}
-                      {settings && (<button disabled={dropboxUploadingId === pl.id} onClick={() => handleUploadToDropbox(pl.id, `${pl.packing_list_no}`, generatePackingListHtml(pl, settings, (pl.doc_status ?? 'draft') !== 'approved'))} className="h-7 px-3 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 flex items-center gap-1 disabled:opacity-50"><svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2L0 6l6 4-6 4 6 4 6-4-6-4 6-4zM18 2l-6 4 6 4-6 4 6 4 6-4-6-4 6-4zM6 16.5L12 21l6-4.5-6-4z"/></svg> Dropbox</button>)}
-                      {writable && (pl.doc_status ?? 'draft') !== 'approved' && (<button onClick={() => { if (window.confirm(tc('confirm.delete_title'))) deletePL.mutate(pl.id); }} className="h-7 px-3 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 flex items-center gap-1"><Trash2 className="h-3 w-3" /></button>)}
-                    </DocRow>
-                  ))}
-                </div>}
-              </div>
-            )}
+            {documentsCard}
 
-            {/* Expenses */}
-            <div className="bg-white rounded-[20px] border border-[#ECECEC] shadow-[0_8px_24px_rgba(0,0,0,0.04)] overflow-hidden">
-              <div className="px-6 py-4 flex items-center justify-between border-b border-[#F4F2EE] cursor-pointer select-none" onClick={() => toggleCard('expenses')}>
-                <div className="flex items-center gap-2.5">
-                  <Receipt className="h-4 w-4 text-gray-400" />
-                  <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 tabular-nums">02</span>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.expenses.title')}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {writable && (
-                    <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
-                      <button onClick={() => {
-                          if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('purchase'); }
-                          else setPurchaseInvOpen(true);
-                        }} className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500"><Plus className="h-3 w-3" /> {t('detail.expenses.addPurchase')}</button>
-                      <button onClick={() => {
-                          if (isPartial) { setSelectedBatchFileId(null); setBatchSelectorOpen('svc'); }
-                          else setSvcInvOpen(true);
-                        }} className="h-6 px-2.5 rounded-full text-[10px] font-semibold flex items-center gap-1 bg-gray-100 text-gray-500"><Plus className="h-3 w-3" /> {t('detail.expenses.addService')}</button>
-                    </div>
-                  )}
-                  {collapsed.expenses ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
-                </div>
-              </div>
-              {!collapsed.expenses && <div className="px-6 py-2">
-                {expenses.length === 0 ? (
-                  <div className="text-[12px] text-gray-400 py-4 text-center">{t('detail.expenses.noRecords')}</div>
-                ) : (
-                  expenses.map(txn => (
-                    <div key={txn.id} className="flex items-center justify-between py-2.5 border-b border-[#F4F2EE] last:border-0">
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-medium text-gray-800 truncate">{txn.description || '—'}</div>
-                        <div className="text-[10px] text-gray-400">{txn.transaction_date} · {tc(`txType.${txn.transaction_type}`)}</div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 ml-4">
-                        <TxnAmount txn={txn} className="text-[13px] font-bold text-gray-800" />
-                        <span className={cn('text-[9px] px-2 py-0.5 rounded-full font-bold',
-                          txn.payment_status === 'paid' ? 'bg-green-100 text-green-700'
-                          : txn.payment_status === 'partial' ? 'bg-amber-100 text-amber-700'
-                          : 'bg-gray-100 text-gray-600'
-                        )}>{tc(`payStatus.${txn.payment_status}`)}</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>}
-            </div>
+            {expensesCard}
 
-            {/* Transport Plan */}
-            {!isPartial && ['sale', 'delivery', 'completed'].includes(file.status) && (
-              <div>
-                {/* Başlık: diğer kartlarla aynı normal görünüm (soluk/disabled değil) — içindeki form aktif */}
-                <button
-                  className="w-full flex items-center justify-between px-2 py-2 mb-2 rounded-xl hover:bg-gray-100/60 transition-colors"
-                  onClick={() => toggleCard('transport')}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Truck className="h-4 w-4 text-gray-400" />
-                    <span className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 tabular-nums">03</span>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#8A8A8E]">{t('detail.transport.title')}</span>
-                  </div>
-                  {collapsed.transport
-                    ? <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
-                    : <ChevronUp className="h-3.5 w-3.5 text-gray-400" />
-                  }
-                </button>
-                {!collapsed.transport && <TransportPlanSection file={file} writable={writable} />}
-              </div>
-            )}
+            {transportCard}
 
-            {/* Notes + Attachments (split) */}
-            <div className="grid grid-cols-2 gap-4">
-              <NotesSection tradeFileId={file.id} />
-              <AttachmentsSection
-              dropboxFolderPath={file.dropbox_folder_path}
-              onPickFolder={writable ? () => setDropboxPickerOpen(true) : undefined}
-                tradeFileId={file.id}
-                customerName={file.customer?.name ?? ''}
-                fileNo={file.file_no}
-                dropboxFolderUrl={file.dropbox_folder_url}
-              />
-            </div>
+            {notesCard}
 
           </div>{/* end RIGHT */}
       </div>{/* end desktop two-panel */}
