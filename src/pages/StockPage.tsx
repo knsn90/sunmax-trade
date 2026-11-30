@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Add01Icon, Delete02Icon, PackageIcon, TrainIcon, FileExportIcon, PrinterIcon } from '@hugeicons/core-free-icons';
+import { Add01Icon, Delete02Icon, PackageIcon, TrainIcon, FileExportIcon, PrinterIcon, WarehouseIcon } from '@hugeicons/core-free-icons';
 import { cn } from '@/lib/utils';
 import { fN, fDate } from '@/lib/formatters';
 import { PRIMARY_ACTION } from '@/lib/colors';
@@ -33,7 +33,7 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 const kg = (t: number) => fN(t * 1000, 0);
-const TH = 'px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap';
+const TH = 'px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 whitespace-nowrap';
 const TD = 'px-4 py-3 text-[12px] text-gray-600 whitespace-nowrap';
 
 export interface ProductEntry { id: string; name: string; pv: ProductView }
@@ -98,7 +98,7 @@ export function StockPage() {
   }
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="space-y-4 pb-28 md:pb-10">
       {/* Başlık */}
       <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
         <div>
@@ -119,7 +119,7 @@ export function StockPage() {
           {/* Ürün seçimi: stok depo + ürün bazında */}
           {view && view.products.length > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Ürün</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Ürün</span>
               <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl overflow-x-auto scrollbar-none max-w-full">
                 {[...view.products.map(p => ({ id: p.id, name: p.name })), ...(view.products.length > 1 ? [{ id: 'all', name: 'Tümü' }] : [])].map(p => (
                   <button key={p.id} onClick={() => setProductPick(p.id)}
@@ -132,18 +132,19 @@ export function StockPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl overflow-x-auto scrollbar-none w-fit max-w-full">
-            {TABS.map(t => (
-              <button key={t.key} onClick={() => setTab(t.key)}
-                className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
-                  tab === t.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <div className="flex items-end justify-between gap-x-3 gap-y-2 flex-wrap border-b border-gray-200">
+            <div role="tablist" className="flex overflow-x-auto scrollbar-none max-w-full">
+              {TABS.map(t => (
+                <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+                  className={cn('shrink-0 px-4 py-3 text-[13px] font-semibold transition-all border-b-2 -mb-px whitespace-nowrap',
+                    tab === t.key ? '' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50')}
+                  style={tab === t.key ? { borderColor: PRIMARY_ACTION, color: PRIMARY_ACTION } : undefined}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
             {view && (
-              <div className="flex gap-2">
+              <div className="flex gap-2 pb-2">
                 <button onClick={() => exportStockExcel(view, warehouseName, settings?.company_name ?? '').catch(() => toast.error('Excel hazırlanamadı'))}
                   className="h-9 px-4 rounded-xl bg-white border border-gray-200 text-gray-700 text-[12px] font-semibold flex items-center gap-1.5 hover:bg-gray-50 shadow-sm">
                   <HugeiconsIcon icon={FileExportIcon} size={14} /> Excel'e aktar
@@ -239,12 +240,17 @@ function WarehousePicker({ data, value, onChange, writable }: {
   return (
     <div className="flex items-center gap-2 flex-wrap">
       {whs.length > 0 && (
+        <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+          <HugeiconsIcon icon={WarehouseIcon} size={14} /> Depo
+        </span>
+      )}
+      {whs.length > 0 && (
         <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl overflow-x-auto scrollbar-none max-w-full">
           {whs.map(w => (
             <button key={w.id} onClick={() => onChange(w.id)}
               className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
                 w.id === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700',
-                !w.is_active && 'italic text-gray-400')}>
+                !w.is_active && 'italic text-gray-500')}>
               {w.name}{!w.is_active && ' · kapalı'}
             </button>
           ))}
@@ -277,11 +283,14 @@ function WarehousePicker({ data, value, onChange, writable }: {
 
 // ── Özet ──────────────────────────────────────────────────────────────────────
 function Kpi({ label, q, tone }: { label: string; q: Qty; tone?: string }) {
+  const zero = q.units <= 0 && zeroIfSmall(q.admt) <= 0;
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 px-5 py-4">
-      <div className="text-[9px] uppercase tracking-widest text-gray-400 font-bold mb-1">{label}</div>
-      <div className={cn('text-xl font-black text-gray-900', tone)}>{kg(q.admt)} <span className="text-[11px] font-semibold text-gray-400">kg ADMT</span></div>
-      <div className="text-[11px] text-gray-400 mt-0.5">{fN(q.units, 0)} unit · {fN(q.bales, 0)} balya</div>
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 px-4 md:px-5 py-4">
+      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold mb-1">{label}</div>
+      <div className={cn('text-lg md:text-xl font-black', zero ? 'text-gray-400' : tone ?? 'text-gray-900')}>
+        {kg(q.admt)} <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">kg ADMT</span>
+      </div>
+      <div className="text-[11px] text-gray-500 mt-0.5">{fN(q.units, 0)} unit · {fN(q.bales, 0)} balya</div>
     </div>
   );
 }
@@ -331,6 +340,7 @@ function SummaryTab({ view }: { view: View }) {
   const counts = { open: view.progress.filter(isOpen).length, done: view.progress.filter(p => !isOpen(p)).length, all: view.progress.length };
   const progress = view.progress.filter(p => orderFilter === 'all' || (orderFilter === 'open') === isOpen(p));
   const diff = zeroIfSmall(s.total.admt - totalNeed);
+  const hasPending = s.pending.units > 0 || zeroIfSmall(s.pending.admt) > 0;
   const tot = progress.reduce((a, p) => ({
     dU: a.dU + p.demand.units, dA: a.dA + p.demand.admt, lU: a.lU + p.loaded.units, lA: a.lA + p.loaded.admt,
     pU: a.pU + p.pending.units, rU: a.rU + p.remaining.units, rA: a.rA + p.remaining.admt,
@@ -338,12 +348,13 @@ function SummaryTab({ view }: { view: View }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* Beklemede yük yoksa toplam stok = depoda kalan → tek kart */}
+      <div className={cn('grid grid-cols-2 gap-3', hasPending ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
         <Kpi label="Gelen" q={s.incoming} />
         <Kpi label="Yüklenen" q={s.loaded} />
         <Kpi label="Beklemede" q={s.pending} tone="text-amber-700" />
-        <Kpi label="Depoda kalan" q={s.remaining} />
-        <Kpi label="Toplam stok" q={s.total} tone="text-[#1e3a8a]" />
+        {hasPending ? <Kpi label="Depoda kalan" q={s.remaining} /> : <Kpi label="Toplam stok" q={s.total} tone="text-[#1e3a8a]" />}
+        {hasPending && <Kpi label="Toplam stok" q={s.total} tone="text-[#1e3a8a]" />}
       </div>
 
       {!view.selected && view.products.length > 1 && <ProductOverview view={view} />}
@@ -362,12 +373,50 @@ function SummaryTab({ view }: { view: View }) {
           <button key={k} onClick={() => setOrderFilter(k)}
             className={cn('shrink-0 px-3 h-8 rounded-xl text-[11px] font-semibold transition-all whitespace-nowrap',
               orderFilter === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')}>
-            {label} <span className="text-gray-400 font-normal">{counts[k]}</span>
+            {label} <span className="text-gray-500 font-normal">{counts[k]}</span>
           </button>
         ))}
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+      {/* MOBİL: sipariş kartları — kalan ve stok durumu ilk bakışta */}
+      <div className="md:hidden bg-white rounded-2xl shadow-sm overflow-hidden divide-y divide-gray-50">
+        {progress.length === 0 && (counts.all === 0
+          ? <Empty title="Bu depoya bağlı sipariş yok" sub="Sipariş detayındaki Stok kartından depo seçin." />
+          : <Empty title={orderFilter === 'open' ? 'Açık sipariş yok' : 'Tamamlanan sipariş yok'} sub={orderFilter === 'open' ? "Biten siparişler 'Tamamlanan' sekmesinde." : 'Kalanı sıfırlanan siparişler burada listelenir.'} />)}
+        {progress.map(p => {
+          const a = alloc.get(p.order.id);
+          const pct = p.demand.admt > 0 ? Math.min(100, (p.loaded.admt / p.demand.admt) * 100) : 0;
+          return (
+            <button key={p.order.id} onClick={() => navigate(`/files/${p.order.id}`)}
+              className="w-full text-left px-4 py-3.5 active:bg-gray-50 space-y-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-gray-900 truncate">{p.order.customer_name}</div>
+                  <div className="text-[11px] font-mono text-gray-500">{p.order.file_no}{!view.selected && ` · ${view.productName(p.order.product_id)}`}</div>
+                </div>
+                <div className="shrink-0 pt-0.5"><Sufficient remaining={p.remaining.admt} shortage={a?.shortage ?? 0} /></div>
+              </div>
+              <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                <div className="h-full rounded-full bg-green-500" style={{ width: `${pct}%` }} />
+              </div>
+              <div className="flex items-end justify-between gap-3 text-[11px] text-gray-500">
+                <span>Yüklenen {fN(p.loaded.units, 0)} / {fN(p.demand.units, 0)} unit
+                  {p.pending.units > 0 && <span className="text-amber-700 font-semibold"> · {fN(p.pending.units, 0)} beklemede</span>}
+                </span>
+                <span className="text-right">Kalan <b className="text-[13px] text-gray-900">{kg(p.remaining.admt)} kg</b> · {fN(p.remaining.units, 0)} unit</span>
+              </div>
+            </button>
+          );
+        })}
+        {progress.length > 0 && (
+          <div className="px-4 py-3 bg-gray-50/70 flex justify-between text-[12px] font-bold text-gray-900">
+            <span>Toplam kalan</span>
+            <span>{kg(tot.rA)} kg · {fN(tot.rU, 0)} unit</span>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -431,7 +480,7 @@ function SummaryTab({ view }: { view: View }) {
           </table>
         </div>
       </div>
-      <p className="text-[11px] text-gray-400">
+      <p className="text-[11px] text-gray-500">
         Talep/kalan unit, kalan ADMT'nin unit başına ortalama ADMT'ye bölünmesiyle tahmin edilir. Beklemede yük kalanı düşürmez; 1.000 kg altı kalan 0 sayılır.
       </p>
     </div>
